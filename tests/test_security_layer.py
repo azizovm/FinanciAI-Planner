@@ -1,14 +1,17 @@
 import sys
 import os
+import pytest
 from datetime import timedelta, datetime, timezone
 from security.encryption import encryption_service
 from security.anonymizer import anonymizer_service
 from security.auth import auth_service
+from services.llm_interface import llm_service
 from jose import jwt
+from src.security.monitoring import security_logger
 
 sys.path.append(os.path.join(os.path.dirname(__file__), '..', 'src'))
 
-def run_security_test():
+def test_security_basics():
     print("STARTING SECURITY LAYER TEST\n")
     print("TEST 1: ANONYMIZER")
 
@@ -34,6 +37,13 @@ def run_security_test():
         print("Failed to anonymize email")
     elif "[PHONE ANONYMIZED]" not in clean_data.get("description",""):
         print("Failed to anonymize phone number")
+
+    elif "Mary Stone" in clean_data.get("title", ""):
+        print("Failed: Real name 'Mary Stone' is still visible in title!")
+
+    # 2. Ensure Token is PRESENT
+    elif "USER_" not in clean_data.get("title", ""):
+        print("Failed: Name was masked, but not with a 'USER_...' token.")
     else:
         print(f"{clean_data}")
         print("Success: Unnecessary infos deleted. Also PII is anonymized")
@@ -89,6 +99,33 @@ def run_security_test():
     except ValueError:
         print("SUCCESS: Expired token was strictly rejected.")
 
+@pytest.mark.asyncio
+async def test_financial_advice_pipeline():
+    input_text = "My name is Alice and I earn 5000 dollars."
+    print(f"\n🧪 Testing with input: {input_text}")
+    final_response = await llm_service.get_financial_advice(input_text)
+    print(f"✅ Final Result: {final_response}")
+    assert isinstance(final_response, str)
+    assert len(final_response) > 0
+    assert "Alice" in final_response, "Failed: The real name 'Alice' was not restored in the final response!"
 
-if __name__ == "__main__":
-    run_security_test()
+
+def test_log_monitoring():
+    print("\n--- TEST 5: LOG MONITORING ---")
+
+    secret_message = "CRITICAL ERROR: Payment failed for Mary Stone at mary@test.com"
+    print(f"👀 Attempting to log: '{secret_message}'")
+
+    security_logger.error(secret_message)
+    log_path = "logs/security_audit.log"
+    with open(log_path, "r") as f:
+        log_content = f.read()
+
+    last_log = log_content.strip().split("\n")[-1]
+    print(f"📄 Written to file:   '{last_log}'")
+
+    assert "Mary Stone" not in last_log, "❌ FAILED: Real name leaked into logs!"
+    assert "USER_" in last_log, "✅ Name was successfully masked in logs."
+    assert "[EMAIL" in last_log or "@" not in last_log.split()[-1], "✅ Email was masked."
+
+    print("✅ Log Monitoring Success: PII was scrubbed before hitting the disk.")

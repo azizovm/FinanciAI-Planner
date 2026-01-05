@@ -157,3 +157,29 @@ class FinancialSummary(BaseModel):
                 "savings_trend": "increasing"
             }
         }
+
+class UserCreate(BaseModel):
+    email: EmailStr = Field(..., description="User email address")
+    password: str = Field(..., min_length=8, description="Password (min 8 chars)")
+    full_name: Optional[str] = Field(None, max_length=200, description="Full name")
+
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "email": "newuser@example.com",
+                "password": "securePassword123",
+                "full_name": "Alice Smith"
+            }
+        }
+
+class UserLogin(BaseModel):
+    email: EmailStr = Field(..., description="User email address")
+    password: str = Field(..., description="User password")
+
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "email": "user@example.com",
+                "password": "securePassword123"
+            }
+        }

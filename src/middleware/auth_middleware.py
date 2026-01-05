@@ -14,9 +14,9 @@ async def get_current_user(token: str = Depends(oauth2_scheme)) -> Dict[str, Any
 
     try:
         payload = auth_service.decode_token(token)
-        username: str = payload.get("sub")
+        user_id: str = payload.get("sub")
 
-        if username is None:
+        if user_id is None:
             raise ValueError("Token missing subject")
 
     except ValueError:

@@ -1,5 +1,6 @@
 import re
 import spacy
+import uuid
 from typing import Dict, Any
 
 
@@ -8,6 +9,7 @@ class AnonymizerService:
         self.nlp = spacy.load("en_core_web_sm")
         self.email_pattern = r'[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}'
         self.phone_pattern = r'\b(?:\+?1[-. ]?)?\(?\d{3}\)?[-. ]?\d{3}[-. ]?\d{4}\b|\b\d{3}[-. ]?\d{4}\b'
+        self.token_map: Dict[str, str] = {}
 
     def mask_pii(self, text: str) -> str:
         if not text:
@@ -27,7 +29,19 @@ class AnonymizerService:
                 names_to_anonymize.append(entity.text)
 
         for name in names_to_anonymize:
-            text = text.replace(name, "[NAME ANONYMIZED]")
+            existing_token = None
+            for token, real_name in self.token_map.items():
+                if real_name == name:
+                    existing_token = token
+                    break
+
+            if existing_token:
+                replacement = existing_token
+            else:
+                replacement = f"USER_{str(uuid.uuid4())[:8]}"
+                self.token_map[replacement] = name
+
+            text = text.replace(name, replacement)
 
         return text
 
@@ -50,5 +64,12 @@ class AnonymizerService:
                     clean_data[field] = self.mask_pii(clean_data[field])
 
         return clean_data
+
+    def deanonymize_user_profile(self, text: str) -> str:
+        clean_text = text
+        for token, real_name in self.token_map.items():
+            if token in clean_text:
+                clean_text = clean_text.replace(token, real_name)
+        return clean_text
 
 anonymizer_service = AnonymizerService()
