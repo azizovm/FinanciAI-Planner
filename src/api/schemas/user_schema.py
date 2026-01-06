@@ -52,8 +52,9 @@ class User(BaseModel):
         return today.year - self.date_of_birth.year - (
             (today.month, today.day) < (self.date_of_birth.month, self.date_of_birth.day)
         )
-
+    
     class Config:
+        from_attributes = True
         json_schema_extra = {
             "example": {
                 "email": "user@example.com",
@@ -91,6 +92,7 @@ class UserProfile(BaseModel):
     updated_at: datetime = Field(default_factory=datetime.now)
 
     class Config:
+        from_attributes = True
         json_schema_extra = {
             "example": {
                 "user_id": 1,

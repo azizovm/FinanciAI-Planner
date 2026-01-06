@@ -62,3 +62,5 @@ class Goal(Base):
     updated_at = Column(DateTime, default=get_utc_now())
     completed_at = Column(DateTime, nullable=True)
     user = relationship("User", back_populates="goals")
+
+#TODO: Add other models (Budgets, investments... etc) after merge
