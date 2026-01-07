@@ -7,7 +7,8 @@ from ..schemas.user_schema import (
     User, UserProfile, FinancialSummary,
     UserStatus, EmploymentStatus, MaritalStatus
 )
-from db.models import User as dbUser, UserProfile as dbUserProfile
+from db.models import User as dbUser, UserProfile as dbUserProfile, FinancialSummaryRecord
+from src.services.financial_summary_service import financial_summary_service
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -109,15 +110,75 @@ async def update_user_profile(user_id: int, profile: UserProfile, db: Session = 
 @router.get("/{user_id}/financial-summary", response_model=FinancialSummary)
 async def get_financial_summary(
     user_id: int,
-    period: Optional[str] = None
+    period: Optional[str] = None,
+    db: Session = Depends(get_db)
 ):
-    """Get AI-generated financial summary for user"""
-    # TODO: Add AI generation logic
-    raise HTTPException(status_code=404, detail="Summary not found")
+    """Get financial summary from database (if exists)"""
+    # Check if user exists
+    db_user = db.query(dbUser).filter(dbUser.id == user_id).first()
+    if not db_user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    period = period or datetime.now().strftime("%B %Y")
+    
+    # Query the most recent summary for the period
+    summary = db.query(FinancialSummaryRecord).filter(
+        FinancialSummaryRecord.user_id == user_id,
+        FinancialSummaryRecord.summary_period == period,
+        FinancialSummaryRecord.is_current == True
+    ).first()
+    
+    if not summary:
+        raise HTTPException(
+            status_code=404, 
+            detail=f"No financial summary found for {period}. Generate one first using POST endpoint."
+        )
+    
+    return summary
 
 
 @router.post("/{user_id}/financial-summary", response_model=FinancialSummary)
-async def generate_financial_summary(user_id: int):
+async def generate_financial_summary(
+    user_id: int,
+    period: Optional[str] = None,
+    force: bool = False,
+    db: Session = Depends(get_db)
+):
     """Generate new financial summary using AI"""
-    # TODO: Add AI generation logic
-    pass
+    # Check if user exists
+    db_user = db.query(dbUser).filter(dbUser.id == user_id).first()
+    if not db_user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    # Generate the summary using the financial summary service
+    summary_data = await financial_summary_service.generate_summary(
+        user_id=user_id,
+        db=db,
+        period=period,
+        force_regenerate=force
+    )
+    
+    return summary_data
+
+
+@router.get("/{user_id}/financial-summaries", response_model=List[FinancialSummary])
+async def get_all_summaries(
+    user_id: int,
+    limit: int = 12,
+    db: Session = Depends(get_db)
+):
+    """Get historical financial summaries for a user"""
+    # Check if user exists
+    db_user = db.query(dbUser).filter(dbUser.id == user_id).first()
+    if not db_user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    # Get all current summaries, ordered by most recent first
+    summaries = db.query(FinancialSummaryRecord).filter(
+        FinancialSummaryRecord.user_id == user_id,
+        FinancialSummaryRecord.is_current == True
+    ).order_by(
+        FinancialSummaryRecord.period_end.desc()
+    ).limit(limit).all()
+    
+    return summaries

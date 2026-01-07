@@ -20,6 +20,7 @@ class User(Base):
     hashed_password = Column(String, nullable=False)
     profile = relationship("UserProfile", back_populates="user", uselist=False)
     goals = relationship("Goal", back_populates="user")
+    financial_summaries = relationship("FinancialSummaryRecord", back_populates="user")
 
 class UserProfile(Base):
     __tablename__ = "user_profiles"
@@ -62,5 +63,44 @@ class Goal(Base):
     updated_at = Column(DateTime, default=get_utc_now())
     completed_at = Column(DateTime, nullable=True)
     user = relationship("User", back_populates="goals")
+
+class FinancialSummaryRecord(Base):
+    __tablename__ = "financial_summaries"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    
+    # Period info
+    summary_period = Column(String, nullable=False, index=True)  # "December 2025"
+    period_start = Column(DateTime, nullable=False)
+    period_end = Column(DateTime, nullable=False)
+    
+    # Financial metrics (snapshot at time of generation)
+    total_income = Column(Float, default=0.0)
+    total_expenses = Column(Float, default=0.0)
+    total_savings = Column(Float, default=0.0)
+    savings_rate_percentage = Column(Float, default=0.0)
+    total_investments = Column(Float, default=0.0)
+    investment_returns = Column(Float, default=0.0)
+    net_worth = Column(Float, default=0.0)
+    currency = Column(String, default="USD")
+    
+    # AI-generated insights (stored as JSON)
+    key_insights = Column(JSON, nullable=False)
+    improvements = Column(JSON, nullable=False)
+    achievements = Column(JSON, nullable=False)
+    recommendations = Column(JSON, nullable=False)
+    
+    # Trends
+    income_trend = Column(String, nullable=True)
+    expense_trend = Column(String, nullable=True)
+    savings_trend = Column(String, nullable=True)
+    
+    # Metadata
+    generated_at = Column(DateTime, default=get_utc_now())
+    is_current = Column(Boolean, default=True, index=True)  # Mark latest for each period
+    
+    # Relationship
+    user = relationship("User", back_populates="financial_summaries")
 
 #TODO: Add other models (Budgets, investments... etc) after merge
