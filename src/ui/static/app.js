@@ -223,7 +223,31 @@ async function postJson(url, payload) {
   }
 
   if (!res.ok) {
-    const detail = data && data.detail ? data.detail : JSON.stringify(data);
+    let detail = "Unknown error";
+    
+    if (data && typeof data === "object") {
+      // Handle error responses with detail field
+      if (data.detail) {
+        if (typeof data.detail === "string") {
+          detail = data.detail;
+        } else if (data.detail.error) {
+          // Handle guardrails error format
+          detail = data.detail.error;
+          if (data.detail.errors && Array.isArray(data.detail.errors)) {
+            detail += ": " + data.detail.errors.join("; ");
+          }
+        } else {
+          detail = JSON.stringify(data.detail);
+        }
+      } else if (data.message) {
+        detail = data.message;
+      } else {
+        detail = JSON.stringify(data);
+      }
+    } else if (typeof data === "string") {
+      detail = data;
+    }
+    
     throw new Error(detail || `Request failed (${res.status})`);
   }
 
@@ -319,45 +343,49 @@ function setLoading(isLoading) {
 
 // ============ BUDGET FUNCTIONALITY ============
 
-function addExpenseRow() {
-  const container = $("expense-categories");
-  const index = container.children.length;
-  const row = document.createElement("div");
-  row.className = "expense-item";
-  row.innerHTML = `
-    <input type="text" placeholder="e.g., Rent, Groceries" class="expense-name" required />
-    <input type="number" placeholder="Amount (€)" min="0" step="0.01" class="expense-amount" required />
-    <button type="button" class="expense-remove-btn">×</button>
-  `;
-  
-  row.querySelector(".expense-remove-btn").addEventListener("click", () => {
-    row.remove();
-  });
-  
-  container.appendChild(row);
-}
+// Fixed expense inputs are used now (rent, groceries, transport, entertainment)
+// City coefficients are used to adjust recommendations by locality
+const cityCoefficients = {
+  // Coefficients approximate relative cost-of-living vs German average
+  Berlin: 1.12,
+  Munich: 1.35,
+  Hamburg: 1.20,
+  Cologne: 1.12,
+  Frankfurt: 1.25,
+  Stuttgart: 1.20,
+  Dusseldorf: 1.18,
+  Leipzig: 0.92,
+  Dresden: 0.90,
+  Nuremberg: 1.00,
+};
 
 function buildBudgetRequest() {
   const income = parseFloat($("monthly_income").value);
-  const goal = $("saving_goal").value.trim();
+  const goal = parseFloat($("saving_goal").value);
   const risk = $("risk_preference_budget").value;
-  
+  const city = $("city").value;
+
+  const rent = parseFloat($("expense_rent").value) || 0;
+  const groceries = parseFloat($("expense_groceries").value) || 0;
+  const transport = parseFloat($("expense_transport").value) || 0;
+  const entertainment = parseFloat($("expense_entertainment").value) || 0;
+
   const expenses = [];
-  const expenseItems = document.querySelectorAll(".expense-item");
-  expenseItems.forEach(item => {
-    const name = item.querySelector(".expense-name").value.trim();
-    const amount = parseFloat(item.querySelector(".expense-amount").value);
-    if (name && !isNaN(amount) && amount > 0) {
-      expenses.push({ name, amount });
-    }
-  });
-  
+  if (rent > 0) expenses.push({ name: "Rent", amount: rent });
+  if (groceries > 0) expenses.push({ name: "Groceries", amount: groceries });
+  if (transport > 0) expenses.push({ name: "Transport", amount: transport });
+  if (entertainment > 0) expenses.push({ name: "Entertainment", amount: entertainment });
+
+  const coefficient = city && cityCoefficients[city] ? cityCoefficients[city] : 1.0;
+
   return {
     monthly_income: income,
     expenses,
-    saving_goal: goal || null,
+    saving_goal: Number.isFinite(goal) ? goal : null,
     current_savings: 0,
-    risk_preference: risk || null
+    risk_preference: risk || null,
+    city: city || null,
+    city_coefficient: coefficient,
   };
 }
 
@@ -475,7 +503,11 @@ async function handleAnalyzeBudget() {
   }
   
   if (payload.expenses.length === 0) {
-    setBudgetError("Please add at least one expense category.");
+    setBudgetError("Please provide at least one expense amount (rent, groceries, transport, entertainment).");
+    return;
+  }
+  if (!payload.saving_goal || payload.saving_goal <= 0) {
+    setBudgetError("Please enter a valid monthly saving goal (greater than 0).");
     return;
   }
   
@@ -499,7 +531,11 @@ async function handleGetRecommendation() {
   }
   
   if (payload.expenses.length === 0) {
-    setBudgetError("Please add at least one expense category.");
+    setBudgetError("Please provide at least one expense amount (rent, groceries, transport, entertainment).");
+    return;
+  }
+  if (!payload.saving_goal || payload.saving_goal <= 0) {
+    setBudgetError("Please enter a valid monthly saving goal (greater than 0).");
     return;
   }
   
@@ -579,10 +615,6 @@ $("budget-form").addEventListener("submit", async (e) => {
   await handleAnalyzeBudget();
 });
 
-$("btn-add-expense").addEventListener("click", (e) => {
-  e.preventDefault();
-  addExpenseRow();
-});
 
 $("btn-get-recommendation").addEventListener("click", async (e) => {
   e.preventDefault();
@@ -600,7 +632,6 @@ $("chat-input").addEventListener("keypress", (e) => {
 // Initialize dashboard on load
 document.addEventListener("DOMContentLoaded", () => {
   initDashboard();
-  // Add one default expense row
-  addExpenseRow();
+  // UI uses fixed expense inputs now
 });
 

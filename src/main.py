@@ -1,6 +1,12 @@
+import sys
+from pathlib import Path
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
-from pathlib import Path
+
+# Add project root to path if running as script
+project_root = Path(__file__).parent.parent
+if str(project_root) not in sys.path:
+    sys.path.insert(0, str(project_root))
 
 from src.api.routes.investments import router as investments_router
 from src.api.routes.budget import router as budget_router

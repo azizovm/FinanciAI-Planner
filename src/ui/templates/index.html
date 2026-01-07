@@ -58,18 +58,52 @@
               <input id="monthly_income" name="monthly_income" type="number" min="0" step="0.01" placeholder="e.g., 2500" autocomplete="off" />
             </label>
             <label>
-              Saving Goal
-              <input id="saving_goal" name="saving_goal" type="text" placeholder="e.g., Save for a laptop" autocomplete="off" />
+              Monthly Saving Goal (€) <span class="required">*</span>
+              <input id="saving_goal" name="saving_goal" type="number" min="0" step="0.01" placeholder="e.g., 300" autocomplete="off" required />
             </label>
           </div>
         </div>
 
         <div class="form-section">
           <h3>Expenses</h3>
-          <div id="expense-categories" class="expense-list">
-            <!-- Expense categories will be added dynamically -->
+          <div class="form-row">
+            <label>
+              Rent (€)
+              <input id="expense_rent" name="expense_rent" type="number" min="0" step="0.01" placeholder="e.g., 800" autocomplete="off" />
+            </label>
+            <label>
+              Groceries (€)
+              <input id="expense_groceries" name="expense_groceries" type="number" min="0" step="0.01" placeholder="e.g., 250" autocomplete="off" />
+            </label>
           </div>
-          <button id="btn-add-expense" type="button" class="btn-secondary">+ Add Expense</button>
+          <div class="form-row">
+            <label>
+              Transport (€)
+              <input id="expense_transport" name="expense_transport" type="number" min="0" step="0.01" placeholder="e.g., 100" autocomplete="off" />
+            </label>
+            <label>
+              Entertainment (€)
+              <input id="expense_entertainment" name="expense_entertainment" type="number" min="0" step="0.01" placeholder="e.g., 80" autocomplete="off" />
+            </label>
+          </div>
+          <div class="form-row">
+            <label>
+              City (Germany)
+              <select id="city" name="city">
+                <option value="">Select a city</option>
+                <option value="Berlin">Berlin</option>
+                <option value="Munich">Munich</option>
+                <option value="Hamburg">Hamburg</option>
+                <option value="Cologne">Cologne</option>
+                <option value="Frankfurt">Frankfurt</option>
+                <option value="Stuttgart">Stuttgart</option>
+                <option value="Dusseldorf">Dusseldorf</option>
+                <option value="Leipzig">Leipzig</option>
+                <option value="Dresden">Dresden</option>
+                <option value="Nuremberg">Nuremberg</option>
+              </select>
+            </label>
+          </div>
         </div>
 
         <div class="form-row">

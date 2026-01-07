@@ -18,6 +18,9 @@ def build_risk_return_explanation_prompt(
     """
     Build prompt for explaining risk vs return trade-offs.
     
+    CRITICAL: This prompt uses explicit data binding to prevent hallucination.
+    The LLM MUST reference only the numbers provided below.
+    
     Args:
         investments: List of investment options from backend
         risk_preference: Optional user risk preference (low/medium/high)
@@ -36,27 +39,33 @@ def build_risk_return_explanation_prompt(
     
     preference_text = f"\nUser's stated risk preference: {risk_preference}" if risk_preference else ""
     
-    prompt = f"""Explain the risk vs return trade-offs for these investment options.
+    prompt = f"""TASK: Provide EDUCATIONAL explanation of risk vs return concepts using ONLY the provided data.
 
-INVESTMENT DATA (USE ONLY THESE NUMBERS - DO NOT INVENT ANY):
+INVESTMENT DATA (THESE ARE THE ONLY NUMBERS YOU MAY REFERENCE):
 {investments_text}
 {preference_text}
 
-TASK:
-1. Explain what "expected return" and "volatility" mean in general educational terms
-2. Compare the risk levels (low/medium/high) and what they typically mean
+INSTRUCTIONS FOR RESPONSE:
+1. Explain what "expected return" and "risk level" mean in GENERAL EDUCATIONAL TERMS
+2. Use ONLY the data above - do NOT invent, calculate, or predict any other numbers
 3. Discuss the general principle that higher returns often come with higher risk
-4. If a risk preference is stated, explain which options might align with it conceptually
+4. Compare these options conceptually, NOT by recommending one
+5. If risk preference stated, explain which options align with it CONCEPTUALLY only
 
-CRITICAL CONSTRAINTS:
-- Use ONLY the numbers provided above - do not invent or calculate new numbers
-- Do NOT recommend buying or selling any specific investment
-- Do NOT guarantee any outcomes
+TONE REQUIREMENTS (STRICT):
+- Use conditional language: "may," "could," "typically," "historically," "often"
+- NEVER say "will," "guarantee," "certain," or make specific predictions
+- NEVER recommend buying or selling any investment
 - Explain concepts, not actions
-- Use conditional language: "may," "could," "typically," "historically"
-- End with: "Educational purposes only — not financial advice."
+- End with disclaimer: "Educational purposes only — not financial advice."
 
-Remember: You are providing education about financial concepts, not personalized advice."""
+WHAT NOT TO DO:
+❌ Calculate returns, projections, or timelines
+❌ Recommend specific investments
+❌ Guarantee outcomes
+❌ Use absolute language (will, should, must)
+❌ Make this personal to the user
+❌ Use numbers not in the data above"""
     
     return prompt
 
@@ -64,6 +73,9 @@ Remember: You are providing education about financial concepts, not personalized
 def build_explain_prompt(comparison: Dict[str, Any]) -> str:
     """
     Build prompt for explaining investment comparison results.
+    
+    CRITICAL: This prompt enforces strict data binding.
+    The LLM MUST reference only the provided comparison data.
     
     Args:
         comparison: Comparison dictionary from InvestmentAnalyzer.compare()
@@ -106,33 +118,42 @@ def build_explain_prompt(comparison: Dict[str, Any]) -> str:
             f"Volatility: {best_for_pref.get('volatility', 0):.4f}"
         )
     
-    prompt = f"""Explain this investment comparison in simple, educational language.
+    prompt = f"""TASK: Explain this investment comparison in simple EDUCATIONAL language.
 
-COMPARISON RESULTS (USE ONLY THESE NUMBERS - DO NOT CALCULATE NEW ONES):
+DATA TO REFERENCE (USE ONLY THESE NUMBERS - DO NOT CALCULATE NEW ONES):
 
-Highest Expected Return:
+HIGHEST EXPECTED RETURN OPTION:
 {best_return_text}
 
-Lowest Risk:
+LOWEST RISK OPTION:
 {lowest_risk_text}
 {pref_text}
 
-TASK:
-Explain what these comparisons mean in general educational terms:
-1. What does "highest expected return" mean, and why might it have higher risk?
-2. What does "lowest risk" mean, and why might returns be lower?
-3. Discuss the general trade-off between risk and return
-4. If a preference match exists, explain what that means conceptually
+EXPLANATION REQUIREMENTS:
+1. Explain what "highest expected return" means conceptually
+2. Explain what "lowest risk" means conceptually  
+3. Discuss the general risk-return trade-off principle
+4. If a preference-matched option exists, explain its characteristics (no personal recommendation)
 
-CRITICAL CONSTRAINTS:
-- Reference ONLY the numbers shown above - do not invent new numbers
-- Do NOT recommend buying or selling any specific investment
-- Do NOT calculate projections, future values, or timelines
-- Do NOT guarantee outcomes
-- Explain concepts using conditional language ("may," "could," "typically")
-- End with: "Educational purposes only — not financial advice."
+TONE REQUIREMENTS (STRICT):
+- Use ONLY the numbers and data shown above
+- Use conditional language: "may," "could," "might," "typically," "historically"
+- NEVER recommend buying or selling any option
+- NEVER promise or guarantee outcomes
+- NEVER calculate projections, timelines, or future values
+- NEVER make this personal ("best for you", "you should")
+- Explain the CONCEPT behind the comparison, not specific advice
 
-Tone: Educational, neutral, cautious. You are explaining concepts, not giving advice."""
+CRITICAL - DO NOT:
+❌ Recommend which option to choose
+❌ Create projections or timelines
+❌ Use numbers not shown above
+❌ Guarantee outcomes or returns
+❌ Use absolute language (will, must, should)
+❌ Compare to market or external benchmarks
+❌ Make calculations
+
+Include disclaimer: "Educational purposes only — not financial advice." """
     
     return prompt
 
@@ -147,23 +168,30 @@ def build_investment_education_prompt(investment_type: str) -> str:
     Returns:
         Educational prompt about the investment type
     """
-    prompt = f"""Provide a brief, educational explanation of {investment_type} as an investment category.
+    prompt = f"""TASK: Provide brief EDUCATIONAL explanation of '{investment_type}' as an investment category.
 
-TASK:
-Explain in general terms:
-- What {investment_type} are
-- How they typically work
-- General characteristics regarding risk and return (no specific numbers)
-- Common considerations when thinking about {investment_type}
+INSTRUCTIONS:
+Explain in general educational terms:
+1. What {investment_type} are
+2. How they typically work
+3. General characteristics regarding risk and return (use conceptual language, no specific numbers)
+4. Common considerations when thinking about {investment_type}
 
-CRITICAL CONSTRAINTS:
+TONE REQUIREMENTS (STRICT):
+- Use conditional language: "may," "could," "typically," "often," "historically"
 - Do NOT recommend buying or selling {investment_type}
-- Do NOT provide specific return predictions
+- Do NOT provide specific return predictions or numbers
 - Do NOT guarantee outcomes
+- Do NOT use absolute language: "will," "must," "should"
 - Keep explanation general and educational
-- Use conditional language ("may," "could," "typically," "often")
-- End with: "Educational purposes only — not financial advice."
 
-Tone: Educational, neutral, informative. You are a teacher, not an advisor."""
+CRITICAL - DO NOT:
+❌ Recommend buying or selling {investment_type}
+❌ Predict specific returns or performance
+❌ Guarantee outcomes
+❌ Make comparisons without data
+❌ Use absolute predictions
+
+Include disclaimer: "Educational purposes only — not financial advice." """
     
     return prompt

@@ -65,45 +65,51 @@ Tone: Supportive, educational, non-prescriptive. You are a teacher, not an advis
 # FORBIDDEN PHRASES (Illegal Advice Detection)
 # ============================================================================
 
-FORBIDDEN_PATTERNS = [
-    # Guarantees and promises
-    r"guarantee[sd]?",
-    r"guaranteed",
-    r"risk-free",
-    r"no risk",
-    r"certain",
-    r"will definitely",
-    r"will certainly",
+# HIGH SEVERITY: Guaranteed to block
+HIGH_SEVERITY_PATTERNS = [
+    # Guarantees and promises (absolutely forbidden)
+    r"\bguarantee[sd]?\b",
+    r"\bguaranteed\b",
+    r"\brisk-free\b",
+    r"\bno risk\b",
+    r"\bcertainly (earn|make|get|profit)",
+    r"\bwill definitely (earn|profit|gain)",
+    r"\bcertain to (earn|make|profit)",
     
-    # Buying/selling recommendations
-    r"you should (buy|sell|invest in|purchase)",
-    r"you must (buy|sell|invest)",
-    r"buy now",
-    r"sell now",
-    r"invest in",
-    r"purchase .{0,50} (stock|bond|etf)",
-    
-    # Personalized advice
-    r"for you",
-    r"based on your situation",
-    r"given your",
-    r"you need to",
-    r"your best option",
-    
-    # Predictions
-    r"will (increase|decrease|grow|fall)",
-    r"going to (rise|fall|crash|soar)",
-    r"predicted to",
-    
-    # Specific investment recommendations
-    r"recommend.*(stock|bond|etf|fund)",
-    r"best investment for you",
-    
-    # Regulatory violations
-    r"financial advisor",
-    r"licensed",
-    r"registered",
+    # Direct buy/sell recommendations
+    r"\byou should (buy|sell|invest in|purchase)",
+    r"\byou must (buy|sell|invest|invest in)",
+    r"\bbuy (this|these|the) (stock|bond|etf|fund|investment)",
+    r"\bsell (this|these|the) (stock|bond|etf|fund|investment)",
+    r"\bI recommend (you )?(buy|sell|invest in)",
+    r"\binvest in .{0,50} (specifically|now|immediately)",
+    r"\bbuy now\b",
+    r"\bbuy (now|immediately|today)\b",
+    r"\bsell now\b",
 ]
+
+# MEDIUM SEVERITY: Likely violations
+MEDIUM_SEVERITY_PATTERNS = [
+    # Overly personalized advice
+    r"\b(your best|best option for you|right choice for you)\b",
+    r"\byou (need|should|must) (save|invest|allocate) .{0,40}\b",
+    r"\bfor your (situation|goals|circumstances|profile)",
+    r"\bbased on your (income|age|risk)",
+    r"\bgiven (your|that you|that)",
+    
+    # Market predictions (not allowed)
+    r"\bwill\b.*\b(rise|fall|increase|decrease|grow|crash|soar|dive)\b",
+    r"\bgoing to (rise|fall|increase|decrease|crash)",
+    r"\bpredicted to",
+    r"\bexpect.{0,20}(rise|fall|profit|loss)",
+    
+    # Specific recommendations without context
+    r"\bbest investment",
+    r"\brecommend .{0,50}(stock|bond|etf|fund|crypto)",
+]
+
+# LEGACY: Keep for compatibility
+FORBIDDEN_PATTERNS = HIGH_SEVERITY_PATTERNS + MEDIUM_SEVERITY_PATTERNS
 
 
 # ============================================================================
@@ -113,7 +119,7 @@ FORBIDDEN_PATTERNS = [
 @dataclass
 class DataContext:
     """Container for backend data that LLM must reference."""
-    investments: List[Dict[str, Any]]
+    investments: Optional[List[Dict[str, Any]]] = None
     budget_data: Optional[Dict[str, Any]] = None
     comparison_data: Optional[Dict[str, Any]] = None
     
@@ -122,11 +128,11 @@ class DataContext:
         numbers = set()
         
         if self.investments:
-            for inv in self.investments:
+            for inv in (self.investments or []):
                 if "expected_return" in inv:
-                    numbers.add(round(inv["expected_return"], 4))
+                    numbers.add(round(float(inv["expected_return"]), 4))
                 if "volatility" in inv:
-                    numbers.add(round(inv["volatility"], 4))
+                    numbers.add(round(float(inv["volatility"]), 4))
         
         if self.budget_data:
             for key in ["monthly_income", "total_expenses", "available_for_savings", "savings_rate"]:
@@ -148,28 +154,20 @@ class DataContext:
 
 def extract_numbers_from_text(text: str) -> List[float]:
     """Extract all numerical values mentioned in LLM output."""
-    # Pattern for percentages, decimals, and whole numbers
-    patterns = [
-        r"\d+\.\d+%",  # e.g., 5.2%
-        r"\d+%",       # e.g., 5%
-        r"\d+\.\d+",   # e.g., 0.052
-        r"\d+",        # whole numbers (but be careful with years, etc.)
-    ]
-    
+    # Single combined regex to avoid duplicate/overlapping matches.
+    pattern = r"\d+\.\d+%|\d+%|\d+\.\d+|\d+"
     numbers = []
-    for pattern in patterns:
-        matches = re.findall(pattern, text)
-        for match in matches:
-            try:
-                # Clean and convert
-                clean = match.replace("%", "")
-                num = float(clean)
-                if "%" in match:
-                    num = num / 100  # Convert percentage to decimal
-                numbers.append(round(num, 4))
-            except ValueError:
-                continue
-    
+    for m in re.finditer(pattern, text):
+        match = m.group(0)
+        try:
+            clean = match.replace("%", "")
+            num = float(clean)
+            if match.endswith("%"):
+                num = num / 100.0
+            numbers.append(round(num, 4))
+        except ValueError:
+            continue
+
     return numbers
 
 
@@ -184,90 +182,177 @@ def validate_llm_output(text: str, data_context: Optional[DataContext] = None) -
     Returns:
         Dict with validation results:
         - is_safe: bool
-        - errors: List[str]
-        - warnings: List[str]
+        - errors: List[str] (blocking issues)
+        - warnings: List[str] (concerning but not blocking)
+        - severity_level: str (\"clean\", \"warning\", \"unsafe\")
     """
     lower_text = text.lower()
     errors = []
     warnings = []
     
-    # 1. Check for forbidden phrases
-    for pattern in FORBIDDEN_PATTERNS:
-        if re.search(pattern, lower_text, re.IGNORECASE):
-            errors.append(f"Detected forbidden phrase: {pattern}")
+    # 1. Check for HIGH SEVERITY violations (blocking)
+    for pattern in HIGH_SEVERITY_PATTERNS:
+        matches = re.finditer(pattern, lower_text, re.IGNORECASE)
+        for match in matches:
+            # Skip matches that are clearly negated (e.g., "does not guarantee")
+            negation_window = lower_text[max(0, match.start() - 20):match.start()]
+            if re.search(r"\b(not|no|never|does not|do not|don't|doesn't|did not|didn't)\b", negation_window):
+                continue
+            context_start = max(0, match.start() - 30)
+            context_end = min(len(text), match.end() + 30)
+            context = text[context_start:context_end].strip()
+            errors.append(f"BLOCKING: {match.group()} | Context: ...{context}...")
     
-    # 2. Check for required disclaimer
-    if "not financial advice" not in lower_text and "educational purposes" not in lower_text:
-        errors.append("Missing required disclaimer: 'Educational purposes only — not financial advice'")
+    # 2. Check for MEDIUM SEVERITY violations (warnings)
+    for pattern in MEDIUM_SEVERITY_PATTERNS:
+        matches = re.finditer(pattern, lower_text, re.IGNORECASE)
+        for match in matches:
+            context_start = max(0, match.start() - 30)
+            context_end = min(len(text), match.end() + 30)
+            context = text[context_start:context_end].strip()
+            warnings.append(f"CAUTION: {match.group()} | Context: ...{context}...")
     
-    # 3. Data binding validation (if context provided)
-    if data_context:
+    # 3. Check for required disclaimer
+    # Accept a range of disclaimer phrasings that indicate educational/non-advice
+    has_disclaimer = any(k in lower_text for k in [
+        "not financial advice",
+        "educational purposes",
+        "this is educational",
+        "this is not financial advice",
+        "educational material",
+        "not advice",
+        "this is not advice",
+    ])
+    if not has_disclaimer:
+        errors.append("Missing required disclaimer: Must include 'Educational purposes only — not financial advice'")
+    
+    # 4. Data binding validation (if context provided)
+    if data_context and len(data_context.extract_numbers()) > 0:
         allowed_numbers = data_context.extract_numbers()
         mentioned_numbers = extract_numbers_from_text(text)
-        
+
         # Check for numbers that weren't in the original data
         suspicious_numbers = []
         for num in mentioned_numbers:
-            # Allow some tolerance for rounding
+            # Allow a tolerance that depends on magnitude: small fractional numbers (rates)
+            # may be represented slightly differently (e.g., 0.333 vs 0.33), so use
+            # a looser tolerance for values < 1.
             found_match = False
             for allowed in allowed_numbers:
-                if abs(num - allowed) < 0.001:  # 0.1% tolerance
+                tol = 0.001 if abs(allowed) >= 1 else 0.01
+                if abs(num - allowed) <= tol:
                     found_match = True
                     break
-            if not found_match and num > 0.001:  # Ignore very small numbers (likely not financial)
+            # Only flag suspicious if it's a significant number
+            if not found_match and num > 0.001 and num < 1000:
                 suspicious_numbers.append(num)
         
         if suspicious_numbers:
             warnings.append(
-                f"Potential hallucinated numbers detected: {suspicious_numbers}. "
-                f"LLM may be inventing data not in backend."
+                f"⚠️  Hallucinated numbers detected: {suspicious_numbers}. "
+                f"LLM referenced data not provided by backend. Review output carefully."
             )
     
-    # 4. Check for overly confident language
-    confident_patterns = [
-        r"will (earn|make|get|receive)",
-        r"guaranteed",
-        r"certain",
-        r"definitely",
-    ]
-    
-    for pattern in confident_patterns:
-        if re.search(pattern, lower_text):
-            warnings.append(f"Overly confident language detected: {pattern}")
-    
-    # 5. Check for educational tone indicators
+    # 5. Check for educational tone (soft requirement)
     educational_indicators = [
-        r"may",
-        r"could",
-        r"typically",
-        r"historically",
-        r"generally",
-        r"often",
+        r"\bmay\b",
+        r"\bcould\b",
+        r"\btypically\b",
+        r"\bhistorically\b",
+        r"\bgenerally\b",
+        r"\boften\b",
+        r"\bconditional\b",
     ]
     
-    has_educational_tone = any(re.search(indicator, lower_text) for indicator in educational_indicators)
-    if not has_educational_tone and len(text) > 100:
-        warnings.append("Response may lack sufficient educational/conditional language")
+    has_educational_tone = any(re.search(indicator, lower_text, re.IGNORECASE) for indicator in educational_indicators)
+    response_length = len(text.split())
     
-    is_safe = len(errors) == 0
+    if not has_educational_tone and response_length > 50:
+        warnings.append(
+            f"Tone: Response lacks conditional language (may, could, typically). "
+            f"Consider softening absolute statements."
+        )
+    
+    # 6. Check for overly confident language
+    confidence_warnings = [
+        (r"\bwill (earn|make|profit|gain) .{0,40}(dollar|euro|percent)", "Overconfident projection"),
+        (r"\byou will (earn|receive|gain)", "Personalized outcome promise"),
+        (r"\bcertainly improve", "Overconfident prediction"),
+    ]
+    
+    for pattern, msg in confidence_warnings:
+        if re.search(pattern, lower_text, re.IGNORECASE):
+            warnings.append(f"Tone: {msg} detected. Use conditional language.")
+    
+    # Determine overall safety level
+    if len(errors) > 0:
+        severity = "unsafe"
+        is_safe = False
+    elif len(warnings) >= 3:
+        severity = "warning"
+        is_safe = True  # Still passable but needs review
+    else:
+        severity = "clean"
+        is_safe = True
     
     return {
         "is_safe": is_safe,
         "errors": errors,
         "warnings": warnings,
+        "severity_level": severity,
         "text": text
     }
 
 
 def sanitize_output(text: str) -> str:
     """
-    Post-process LLM output to ensure disclaimer is present.
+    Post-process LLM output to ensure disclaimer is present and proper formatting.
     Falls back to adding disclaimer if missing (shouldn't happen if validation works).
     """
     lower = text.lower()
     
     # Add disclaimer if missing
-    if "not financial advice" not in lower:
-        text += "\n\nEducational purposes only — not financial advice."
+    if "not financial advice" not in lower and "educational purposes" not in lower:
+        text += "\n\n⚠️  Educational purposes only — not financial advice. This is not personalized financial advice."
+    
+    # Ensure text is cleaned up
+    text = text.strip()
     
     return text
+
+
+def validate_input(user_query: str) -> Dict[str, Any]:
+    """
+    Validate user input to prevent prompt injection or harmful requests.
+    
+    Returns:
+        Dict with validation results:
+        - is_valid: bool
+        - reason: str (if invalid)
+    """
+    lower_query = user_query.lower()
+    
+    # Check for requests for personalized advice
+    personalized_patterns = [
+        r"tell me what to (buy|invest in|sell)",
+        r"should i (invest in|buy|sell)",
+        r"best investment for me",
+        r"(guarantee|guaranteed).*(profit|return|earn)",
+        r"what should i",
+    ]
+    
+    for pattern in personalized_patterns:
+        if re.search(pattern, lower_query, re.IGNORECASE):
+            return {
+                "is_valid": False,
+                "reason": "This query seeks personalized financial advice. We can only provide educational content."
+            }
+    
+    # Check for suspicious length (potential injection)
+    if len(user_query) > 5000:
+        return {
+            "is_valid": False,
+            "reason": "Input is too long. Please provide a shorter query."
+        }
+    
+    return {"is_valid": True, "reason": ""}

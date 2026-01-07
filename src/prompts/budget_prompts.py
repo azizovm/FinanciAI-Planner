@@ -14,7 +14,10 @@ from src.services.budget_service import BudgetData
 
 def build_budget_analysis_prompt(analysis: Dict[str, Any], goal: Optional[str] = None) -> str:
     """
-    Build a user prompt for the LLM to generate educational budget guidance.
+    Build a user prompt for the LLM to generate EDUCATIONAL budget guidance.
+    
+    CRITICAL: This prompt strictly prevents personalized advice.
+    All output must be general educational principles, not specific recommendations.
     
     Args:
         analysis: Output from BudgetAnalyzer.analyze() (contains all calculated metrics)
@@ -39,11 +42,13 @@ def build_budget_analysis_prompt(analysis: Dict[str, Any], goal: Optional[str] =
     risk_pref = analysis.get('risk_preference', 'Not specified')
     current_savings = analysis.get('current_savings', 0)
     
-    prompt = f"""Provide educational guidance on this budget scenario using ONLY the data below.
+    prompt = f"""TASK: Provide GENERAL EDUCATIONAL budget guidance using ONLY the data below.
 
-BUDGET DATA (USE ONLY THESE NUMBERS - DO NOT INVENT OR CALCULATE NEW ONES):
+DO NOT provide personalized financial advice, specific recommendations, or timelines.
 
-INCOME & SPENDING:
+DATA TO REFERENCE (USE ONLY THESE NUMBERS - DO NOT INVENT OR CALCULATE NEW ONES):
+
+INCOME & SPENDING SUMMARY:
   Monthly Income: €{income:.2f}
   Total Expenses: €{total_expenses:.2f}
   Spending Rate: {spending_pct:.1f}% of income
@@ -54,32 +59,40 @@ INCOME & SPENDING:
 EXPENSE BREAKDOWN:
 {categories_text}
 
-SAVING GOAL:
-  {saving_goal}
+SAVING GOAL: {saving_goal}
+RISK PREFERENCE: {risk_pref}
 
-RISK PREFERENCE:
-  {risk_pref}
+INSTRUCTIONS:
+Provide general educational guidance ONLY (conceptual, not prescriptive):
 
-TASK:
-Provide general educational guidance (not personalized advice):
+1. General assessment: Explain what the spending rate means in educational terms
+2. General principles: Discuss general budgeting principles (e.g., 50/30/20 rule) conceptually
+3. Conceptual optimization: Explain which expense CATEGORIES (in general) people often review (NO specific recommendations)
+4. General savings education: Teach general principles about building savings
+5. Risk concepts: Explain how risk preferences generally relate to investment types (conceptual only)
 
-1. General assessment: Explain what the spending rate and savings rate mean in general terms
-2. Educational principles: Discuss general budgeting principles (e.g., 50/30/20 rule) that might apply
-3. Conceptual optimization: Explain general categories that are often areas people review (not specific recommendations)
-4. General savings concepts: Explain general principles about building savings (no specific amounts or timelines)
-5. Investment education: Provide general education about how risk preferences relate to investment types conceptually
+TONE REQUIREMENTS (STRICT - ABSOLUTELY CRITICAL):
+- Do NOT create specific savings plans or allocations
+- Do NOT recommend cutting or increasing any specific expenses
+- Do NOT use prescriptive language: "should," "must," "need to," "you should cut"
+- Use CONDITIONAL language: "might consider," "could explore," "often effective," "typically"
+- Use GENERAL language: "Many people find...", "Research suggests...", "One approach is..."
+- Make it CLEARLY EDUCATIONAL: "This concept illustrates...", "In general terms..."
+- Do NOT personalize: NEVER say "you should," "your best option," "in your case"
+- Do NOT guarantee outcomes: NEVER say "will save," "will have," "will achieve"
 
-CRITICAL CONSTRAINTS:
-- Use ONLY the numbers provided above - do not calculate new savings amounts, timelines, or projections
-- Do NOT create specific savings plans or timelines
-- Do NOT recommend specific investment products or amounts
-- Do NOT guarantee outcomes or predict results
-- Provide GENERAL guidance and principles, not personalized recommendations
-- Use conditional language: "may consider," "could explore," "often effective," "typically"
-- Do NOT use prescriptive language: "should," "must," "will," "need to"
-- End with: "Educational purposes only — not financial advice."
+CRITICAL - DO NOT:
+❌ Create specific savings amounts or timelines for this user
+❌ Recommend specific investment products or amounts
+❌ Guarantee outcomes or predict results
+❌ Use absolute language: "will," "must," "you should," "need to"
+❌ Make this personal to the user ("your situation," "you should cut," "you need to save")
+❌ Create specific action plans
+❌ Calculate projections or timelines
+❌ Use numbers not provided above
 
-Tone: Supportive, educational, non-prescriptive. You are a teacher explaining concepts, not an advisor giving advice."""
+REQUIRED ENDING:
+"Educational purposes only — not financial advice. This is not personalized guidance."""
     
     return prompt
 
@@ -91,7 +104,9 @@ def build_budget_category_guidance_prompt(
     percentage: float
 ) -> str:
     """
-    Build prompt for educational guidance on a specific budget category.
+    Build prompt for EDUCATIONAL guidance on a specific budget category.
+    
+    IMPORTANT: This is EDUCATIONAL ONLY - not personalized advice.
     
     Args:
         category_name: Name of the expense category
@@ -102,27 +117,37 @@ def build_budget_category_guidance_prompt(
     Returns:
         Educational prompt about the category
     """
-    prompt = f"""Provide general educational guidance about budgeting for {category_name}.
+    prompt = f"""TASK: Provide GENERAL EDUCATIONAL guidance about budgeting for {category_name}.
 
-CURRENT DATA (FOR CONTEXT ONLY - DO NOT CALCULATE NEW NUMBERS):
+DATA (FOR CONTEXT - USE ONLY FOR REFERENCE):
   Category: {category_name}
   Current Spending: €{current_amount:.2f}
   Percentage of Income: {percentage:.1f}%
   Monthly Income: €{income:.2f}
 
-TASK:
-Explain in general educational terms:
-- What typical spending ranges are for {category_name} (general benchmarks, not specific to this user)
-- General principles for budgeting this category
-- Potential considerations people might review (general concepts, not recommendations)
+INSTRUCTIONS:
+Explain in GENERAL EDUCATIONAL terms (not personalized to this user):
 
-CRITICAL CONSTRAINTS:
-- Do NOT recommend specific amounts for this user
+1. Typical ranges: What typical spending ranges are for {category_name} (general info, not specific to user)
+2. General principles: General budgeting principles for this category
+3. Concepts: General considerations people might explore (use conditional language)
+
+TONE REQUIREMENTS (STRICT):
+- Use GENERAL language: "Many people spend...", "Research shows...", "Typically..."
+- Do NOT recommend specific amounts for THIS USER
 - Do NOT suggest cutting or increasing spending
-- Provide GENERAL information and principles only
-- Use conditional language ("may," "could," "often," "typically")
-- End with: "Educational purposes only — not financial advice."
+- Do NOT use prescriptive language: "you should," "you need to," "you must"
+- Use conditional language: "might consider," "could explore," "often effective," "typically"
+- Make it CLEARLY GENERAL: "In general, for {category_name}..."
 
-Tone: Educational, neutral, informative."""
+CRITICAL - DO NOT:
+❌ Recommend specific amounts for this user
+❌ Tell them to cut or increase spending
+❌ Use "should," "must," "need to" language
+❌ Make this personal ("your spending," "you should")
+❌ Make predictions or guarantees
+
+REQUIRED ENDING:
+"Educational purposes only — not financial advice. This is general educational guidance, not specific recommendations."""
     
     return prompt

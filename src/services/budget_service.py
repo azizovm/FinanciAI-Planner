@@ -3,7 +3,7 @@ Budget analysis service for personal finance planning.
 Analyzes income, expenses, and savings goals.
 """
 
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Union
 from dataclasses import dataclass
 
 
@@ -18,7 +18,8 @@ class ExpenseCategory:
 class BudgetData:
     monthly_income: float
     expenses: List[ExpenseCategory]
-    saving_goal: Optional[str] = None
+    # Allow saving_goal to be either a descriptive string or a numeric monthly goal
+    saving_goal: Optional[Union[str, float]] = None
     current_savings: float = 0
     risk_preference: Optional[str] = None
 
