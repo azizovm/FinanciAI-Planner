@@ -790,19 +790,108 @@ tbody tr:hover {
 
 .recommendation-content {
   background: var(--bg-light);
-  padding: 1.5rem;
+  padding: 1.25rem;
   border-radius: 8px;
   border-left: 4px solid var(--primary-green);
+  box-shadow: 0 1px 4px rgba(16, 185, 129, 0.06);
 }
 
-.recommendation-content pre {
-  white-space: pre-wrap;
-  word-wrap: break-word;
-  font-size: 0.95rem;
+.recommendation-body {
+  font-size: 0.97rem;
   line-height: 1.6;
   color: var(--text-primary);
   font-family: 'Segoe UI', Roboto, sans-serif;
 }
+
+.rec-paragraph {
+  margin: 0 0 0.75rem 0;
+}
+
+.rec-list {
+  margin: 0.25rem 0 0.75rem 1.25rem;
+  padding: 0;
+}
+
+.rec-list li {
+  margin: 0.35rem 0;
+}
+
+.rec-heading {
+  margin: 0.6rem 0 0.35rem 0;
+  font-size: 1.02rem;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+}
+
+.rec-heading::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  background: var(--primary-green);
+  border-radius: 50%;
+  margin-right: 0.6rem;
+}
+
+.recommendation-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.65rem;
+}
+
+.rec-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rec-title {
+  font-weight: 600;
+  color: var(--text-primary);
+  flex: 1 1 auto;
+}
+
+.rec-actions {
+  flex: 0 0 auto;
+}
+
+.btn-ghost {
+  background: transparent;
+  border: 1px solid rgba(0,0,0,0.06);
+  padding: 0.45rem 0.6rem;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
+.btn-ghost:hover { background: rgba(0,0,0,0.02); }
+
+.rec-list li::before {
+  content: "\2713"; /* checkmark */
+  color: var(--primary-green);
+  display: inline-block;
+  width: 1em;
+  margin-right: 0.4rem;
+  text-align: center;
+}
+
+.copy-toast {
+  position: fixed;
+  bottom: 22px;
+  right: 22px;
+  background: #111827;
+  color: #fff;
+  padding: 0.5rem 0.8rem;
+  border-radius: 8px;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  z-index: 1200;
+}
+
+.copy-toast.visible { opacity: 1; transform: translateY(0); }
 
 @media (max-width: 768px) {
   .dashboard {

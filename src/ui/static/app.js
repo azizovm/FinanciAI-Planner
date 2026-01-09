@@ -36,6 +36,86 @@ function fmtCurrency(value) {
   return `€${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+// Escape HTML to avoid injection, then convert simple markdown-like lists
+function escapeHtml(unsafe) {
+  if (!unsafe && unsafe !== 0) return "";
+  return String(unsafe)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+function formatRecommendation(text) {
+  if (!text) return "";
+  const esc = escapeHtml(text);
+  const lines = esc.split(/\r?\n/);
+  let html = "";
+  let inList = false;
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    // Headings marked with ### or ## become section headings
+    if (/^###?\s+/.test(line)) {
+      if (inList) { html += '</ul>'; inList = false; }
+      const heading = line.replace(/^###?\s+/, '');
+      html += `<h3 class="rec-heading">${heading}</h3>`;
+      continue;
+    }
+    if (/^[-*]\s+/.test(line)) {
+      if (!inList) { html += '<ul class="rec-list">'; inList = true; }
+      html += `<li>${line.replace(/^[-*]\s+/, "")}</li>`;
+    } else {
+      if (inList) { html += '</ul>'; inList = false; }
+      if (line === "") {
+        html += '<p class="rec-paragraph rec-empty"></p>';
+      } else {
+        html += `<p class="rec-paragraph">${line}</p>`;
+      }
+    }
+  }
+  if (inList) html += '</ul>';
+  return html;
+}
+
+// Copy recommendation plain text to clipboard and show a small toast
+function copyRecommendation() {
+  const raw = window.__lastRecommendationRaw || (document.getElementById('recommendation-text') && document.getElementById('recommendation-text').innerText) || '';
+  if (!raw) return showCopyToast('Nothing to copy');
+
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(raw).then(() => showCopyToast('Copied!'))
+      .catch(() => fallbackCopy(raw));
+  } else {
+    fallbackCopy(raw);
+  }
+}
+
+function fallbackCopy(text) {
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed'; ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    showCopyToast('Copied!');
+  } catch (e) {
+    showCopyToast('Copy failed');
+  }
+}
+
+function showCopyToast(message) {
+  const toast = document.createElement('div');
+  toast.className = 'copy-toast';
+  toast.textContent = message;
+  document.body.appendChild(toast);
+  setTimeout(() => { toast.classList.add('visible'); }, 10);
+  setTimeout(() => { toast.classList.remove('visible'); setTimeout(() => toast.remove(), 300); }, 1800);
+}
+
 // Mock data for dashboard
 const mockData = {
   income: 4500,
@@ -576,8 +656,9 @@ async function handleGetRecommendation() {
     // Show results first
     renderBudgetResults(data.analysis);
     
-    // Then show recommendation
-    $("recommendation-text").textContent = data.recommendation || "";
+    // Then show recommendation (rendered with simple formatting)
+    window.__lastRecommendationRaw = data.recommendation || "";
+    $("recommendation-text").innerHTML = formatRecommendation(data.recommendation || "");
     $("budget-recommendation").hidden = false;
     $("budget-recommendation").scrollIntoView({ behavior: "smooth", block: "nearest" });
   } catch (err) {
@@ -664,5 +745,7 @@ $("chat-input").addEventListener("keypress", (e) => {
 document.addEventListener("DOMContentLoaded", () => {
   initDashboard();
   // UI uses fixed expense inputs now
+  const copyBtn = $("btn-copy-recommendation");
+  if (copyBtn) copyBtn.addEventListener('click', copyRecommendation);
 });
 
