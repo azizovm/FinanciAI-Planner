@@ -4,6 +4,7 @@ import os
 sys.path.append(os.getcwd())
 
 from src.db.session import engine, Base
+from src.db.models import User, UserProfile, Goal, FinancialSummaryRecord
 
 def init_db():
     print("Connecting to the database engine...")
