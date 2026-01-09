@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{{ title }}</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="header">
+    <div class="header-content">
+      <div class="logo">
+        <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect width="32" height="32" rx="6" fill="#10B981"/>
+          <path d="M16 8L20 14H18V22H14V14H12L16 8Z" fill="white"/>
+          <circle cx="24" cy="24" r="3" fill="#3B82F6"/>
+        </svg>
+        <h1>FinAI Planner</h1>
+      </div>
+      <p class="tagline">Generative AI-Powered Personal Finance Assistant</p>
+    </div>
+  </header>
+
+  <main class="dashboard">
+    <!-- Summary Cards -->
+    <section class="summary-section">
+      <div class="summary-card income-card">
+        <div class="summary-label">October Income</div>
+        <div class="summary-value" id="income-value">€4,500</div>
+        <div class="summary-change positive">+5% from last month</div>
+      </div>
+      <div class="summary-card spending-card">
+        <div class="summary-label">Spending</div>
+        <div class="summary-value" id="spending-value">€2,800</div>
+        <div class="summary-change">62% of income</div>
+      </div>
+      <div class="summary-card savings-card">
+        <div class="summary-label">Savings</div>
+        <div class="summary-value" id="savings-value">€1,700</div>
+        <div class="summary-progress">
+          <div class="progress-bar">
+            <div class="progress-fill" id="savings-progress" style="width: 38%"></div>
+          </div>
+          <span class="progress-text">38% savings rate</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Budget Analysis Section -->
+    <section class="card budget-card">
+      <h2>Budget Analyzer</h2>
+      <form id="budget-form" class="budget-form">
+        <div class="form-section">
+          <h3>Income & Goals</h3>
+          <div class="form-row">
+            <label>
+              Monthly Income (€)
+              <input id="monthly_income" name="monthly_income" type="number" min="0" step="0.01" placeholder="e.g., 2500" autocomplete="off" />
+            </label>
+            <label>
+              Monthly Saving Goal (€) <span class="required">*</span>
+              <input id="saving_goal" name="saving_goal" type="number" min="0" step="0.01" placeholder="e.g., 300" autocomplete="off" required />
+            </label>
+          </div>
+        </div>
+
+        <div class="form-section">
+          <h3>Expenses</h3>
+          <div class="form-row">
+            <label>
+              Rent (€)
+              <input id="expense_rent" name="expense_rent" type="number" min="0" step="0.01" placeholder="e.g., 800" autocomplete="off" />
+            </label>
+            <label>
+              Groceries (€)
+              <input id="expense_groceries" name="expense_groceries" type="number" min="0" step="0.01" placeholder="e.g., 250" autocomplete="off" />
+            </label>
+          </div>
+          <div class="form-row">
+            <label>
+              Transport (€)
+              <input id="expense_transport" name="expense_transport" type="number" min="0" step="0.01" placeholder="e.g., 100" autocomplete="off" />
+            </label>
+            <label>
+              Entertainment (€)
+              <input id="expense_entertainment" name="expense_entertainment" type="number" min="0" step="0.01" placeholder="e.g., 80" autocomplete="off" />
+            </label>
+          </div>
+          <div class="form-row">
+            <label>
+              City (Germany)
+              <select id="city" name="city">
+                <option value="">Select a city</option>
+                <option value="Berlin">Berlin</option>
+                <option value="Munich">Munich</option>
+                <option value="Hamburg">Hamburg</option>
+                <option value="Cologne">Cologne</option>
+                <option value="Frankfurt">Frankfurt</option>
+                <option value="Stuttgart">Stuttgart</option>
+                <option value="Dusseldorf">Dusseldorf</option>
+                <option value="Leipzig">Leipzig</option>
+                <option value="Dresden">Dresden</option>
+                <option value="Nuremberg">Nuremberg</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <label>
+            Risk Preference
+            <select id="risk_preference_budget" name="risk_preference">
+              <option value="">None</option>
+              <option value="low">Low (Conservative)</option>
+              <option value="medium">Medium (Balanced)</option>
+              <option value="high">High (Aggressive)</option>
+            </select>
+          </label>
+          <div class="form-actions">
+            <button id="btn-analyze-budget" type="submit" class="btn-primary">Analyze Budget</button>
+            <button id="btn-get-recommendation" type="button" class="btn-secondary">Get AI Recommendation</button>
+          </div>
+        </div>
+      </form>
+      <div id="budget-error" class="error" hidden></div>
+    </section>
+
+    <!-- Budget Results -->
+    <section class="card" id="budget-results" hidden>
+      <h2>Your Budget Analysis</h2>
+      <div class="budget-summary">
+        <div class="budget-stat">
+          <div class="stat-label">Monthly Income</div>
+          <div class="stat-value" id="budget-income">—</div>
+        </div>
+        <div class="budget-stat">
+          <div class="stat-label">Total Expenses</div>
+          <div class="stat-value" id="budget-expenses">—</div>
+        </div>
+        <div class="budget-stat">
+          <div class="stat-label">Available to Save</div>
+          <div class="stat-value" id="budget-available">—</div>
+        </div>
+        <div class="budget-stat">
+          <div class="stat-label">Savings Rate</div>
+          <div class="stat-value" id="budget-savings-rate">—</div>
+        </div>
+      </div>
+      <div class="budget-insights">
+        <h3>Key Insights</h3>
+        <ul id="budget-insights-list"></ul>
+      </div>
+      <div class="budget-breakdown">
+        <h3>Expense Breakdown</h3>
+        <div class="chart-container">
+          <canvas id="budget-chart"></canvas>
+        </div>
+        <div id="budget-categories-list" class="budget-categories"></div>
+      </div>
+    </section>
+
+    <!-- AI Recommendation -->
+    <section class="card" id="budget-recommendation" hidden>
+      <h2>Your Personalized Financial Plan</h2>
+      <div class="recommendation-content">
+        <div class="recommendation-toolbar">
+          <div class="rec-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="3" y="3" width="18" height="18" rx="4" fill="#10B981"/>
+              <path d="M7 12h10M7 8h6" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div class="rec-title">AI Recommendations</div>
+          <div class="rec-actions">
+            <button id="btn-copy-recommendation" type="button" class="btn-ghost">Copy</button>
+          </div>
+        </div>
+        <div id="recommendation-text" class="recommendation-body" aria-live="polite"></div>
+        <p class="disclaimer">Educational purposes only — not financial advice.</p>
+      </div>
+    </section>
+
+    <!-- Main Content Grid -->
+    <div class="content-grid">
+      <!-- Left Column -->
+      <div class="main-content">
+        <!-- Monthly Spending Chart -->
+        <section class="card spending-chart-card">
+          <h2>Monthly Spending</h2>
+          <div class="chart-container">
+            <canvas id="spending-chart"></canvas>
+          </div>
+          <div class="spending-categories" id="spending-categories"></div>
+        </section>
+
+        <!-- Investment Portfolio -->
+        <section class="card portfolio-card">
+          <h2>Investment Portfolio</h2>
+          <div class="portfolio-content">
+            <div class="portfolio-list" id="portfolio-list">
+              <!-- Will be populated by JS -->
+            </div>
+            <div class="portfolio-chart">
+              <canvas id="portfolio-chart"></canvas>
+            </div>
+          </div>
+          <div class="portfolio-total">
+            <strong>Total Portfolio Value: <span id="portfolio-total">€12,906</span></strong>
+          </div>
+        </section>
+
+        <!-- Investment Comparison -->
+        <section class="card comparison-card">
+          <h2>Compare Investments</h2>
+          <form id="compare-form" class="comparison-form">
+            <div class="form-row">
+              <label>
+                Tickers (comma-separated)
+                <input id="tickers" name="tickers" type="text" value="SPY, QQQ" autocomplete="off" />
+              </label>
+              <label>
+                Horizon (years)
+                <input id="years" name="years" type="number" min="1" max="10" value="3" />
+              </label>
+            </div>
+            <div class="form-row">
+              <label>
+                Risk preference
+                <select id="risk_preference" name="risk_preference">
+                  <option value="">None</option>
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                </select>
+              </label>
+              <label class="checkbox">
+                <input id="include_savings" name="include_savings" type="checkbox" checked />
+                Include savings option
+              </label>
+            </div>
+            <div class="form-actions">
+              <button id="btn-compare" type="submit" class="btn-primary">Compare</button>
+              <button id="btn-explain" type="button" class="btn-secondary">Explain with AI</button>
+            </div>
+          </form>
+          <div id="error" class="error" hidden></div>
+        </section>
+
+        <!-- Comparison Results -->
+        <section class="card" id="results" hidden>
+          <h2>Comparison Results</h2>
+          <div class="highlights" id="highlights"></div>
+          <div class="table-container">
+            <table id="options-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Type</th>
+                  <th>Expected return</th>
+                  <th>Volatility</th>
+                  <th>Risk level</th>
+                  <th>Source</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div class="note" id="note"></div>
+        </section>
+
+        <!-- AI Explanation -->
+        <section class="card" id="explanation" hidden>
+          <h2>AI Explanation</h2>
+          <div class="explanation-content">
+            <pre id="explanation-text"></pre>
+            <p class="disclaimer" id="disclaimer"></p>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right Sidebar - Chat Interface -->
+      <aside class="sidebar">
+        <div class="chat-card">
+          <h3>FinAI Assistant</h3>
+          <div class="chat-messages" id="chat-messages">
+            <div class="chat-message bot">
+              <p>Hello! I'm your FinAI assistant. Ask me anything about your finances or investment options.</p>
+            </div>
+          </div>
+          <div class="chat-input-container">
+            <input type="text" id="chat-input" placeholder="Ask a question..." />
+            <button id="chat-send" class="chat-send-btn">Send</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <p>Educational purposes only — not financial advice.</p>
+    <small>Tip: The first compare may take a few seconds because it downloads market data.</small>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
