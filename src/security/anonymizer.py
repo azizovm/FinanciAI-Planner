@@ -88,3 +88,7 @@ class AnonymizerService:
             return self.deanonymize_string(data)
 
         return data
+
+
+# Export singleton instance
+anonymizer_service = AnonymizerService()

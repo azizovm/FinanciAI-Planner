@@ -3,8 +3,8 @@ from sqlalchemy.orm import Session
 from typing import List, Optional
 from datetime import datetime
 from ..schemas.goals_schema import Goal, GoalCategory, GoalPriority
-from db.models import Goal as dbGoal, User
-from db.session import get_db
+from src.db.models import Goal as dbGoal, User
+from src.db.session import get_db
 
 router = APIRouter(prefix="/goals", tags=["goals"])
 

@@ -22,29 +22,6 @@
   </header>
 
   <main class="dashboard">
-    <!-- Summary Cards -->
-    <section class="summary-section">
-      <div class="summary-card income-card">
-        <div class="summary-label">October Income</div>
-        <div class="summary-value" id="income-value">€4,500</div>
-        <div class="summary-change positive">+5% from last month</div>
-      </div>
-      <div class="summary-card spending-card">
-        <div class="summary-label">Spending</div>
-        <div class="summary-value" id="spending-value">€2,800</div>
-        <div class="summary-change">62% of income</div>
-      </div>
-      <div class="summary-card savings-card">
-        <div class="summary-label">Savings</div>
-        <div class="summary-value" id="savings-value">€1,700</div>
-        <div class="summary-progress">
-          <div class="progress-bar">
-            <div class="progress-fill" id="savings-progress" style="width: 38%"></div>
-          </div>
-          <span class="progress-text">38% savings rate</span>
-        </div>
-      </div>
-    </section>
 
     <!-- Budget Analysis Section -->
     <section class="card budget-card">
@@ -54,11 +31,11 @@
           <h3>Income & Goals</h3>
           <div class="form-row">
             <label>
-              Monthly Income (€)
+              Monthly Income (€) *
               <input id="monthly_income" name="monthly_income" type="number" min="0" step="0.01" placeholder="e.g., 2500" autocomplete="off" />
             </label>
             <label>
-              Monthly Saving Goal (€) <span class="required">*</span>
+              Monthly Saving Goal (€) *
               <input id="saving_goal" name="saving_goal" type="number" min="0" step="0.01" placeholder="e.g., 300" autocomplete="off" required />
             </label>
           </div>
@@ -149,6 +126,7 @@
       <div class="budget-insights">
         <h3>Key Insights</h3>
         <ul id="budget-insights-list"></ul>
+        <button id="insights-toggle-btn" type="button" class="insights-toggle-btn" hidden>Show More Insights</button>
       </div>
       <div class="budget-breakdown">
         <h3>Expense Breakdown</h3>
@@ -184,13 +162,60 @@
     <div class="content-grid">
       <!-- Left Column -->
       <div class="main-content">
-        <!-- Monthly Spending Chart -->
-        <section class="card spending-chart-card">
-          <h2>Monthly Spending</h2>
-          <div class="chart-container">
-            <canvas id="spending-chart"></canvas>
+        <!-- Budget Manager (CRUD) -->
+        <section class="card budget-manager-card">
+          <h2>Budget Manager</h2>
+          <div class="budget-manager-grid">
+            <form id="budget-crud-form" class="budget-crud-form">
+              <div class="form-row">
+                <label>
+                  Category
+                  <input id="budget_category" name="category" type="text" placeholder="e.g., Groceries" required />
+                </label>
+                <label>
+                  Allocated Amount (€)
+                  <input id="budget_amount" name="amount" type="number" min="0" step="0.01" placeholder="e.g., 400" required />
+                </label>
+              </div>
+              <div class="form-row">
+                <label>
+                  Period
+                  <select id="budget_period" name="period">
+                    <option value="monthly">Monthly</option>
+                    <option value="weekly">Weekly</option>
+                    <option value="biweekly">Biweekly</option>
+                    <option value="quarterly">Quarterly</option>
+                    <option value="annual">Annual</option>
+                  </select>
+                </label>
+                <label>
+                  Start Date
+                  <input id="budget_start" name="start_date" type="date" />
+                </label>
+              </div>
+              <div class="form-actions">
+                <button id="btn-create-budget" type="submit" class="btn-primary">Create Budget</button>
+                <button id="btn-refresh-budgets" type="button" class="btn-secondary">Refresh</button>
+              </div>
+              <div id="budget-crud-error" class="error" hidden></div>
+            </form>
+
+            <div class="budget-table-container">
+              <table class="budget-table" id="budget-table">
+                <thead>
+                  <tr>
+                    <th>Category</th>
+                    <th>Allocated</th>
+                    <th>Spent</th>
+                    <th>Remaining</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+              <div class="note" id="budget-empty-state" hidden>No budgets yet — add one to get started.</div>
+            </div>
           </div>
-          <div class="spending-categories" id="spending-categories"></div>
         </section>
 
         <!-- Investment Portfolio -->

@@ -16,8 +16,8 @@ from sqlalchemy import func, and_, extract
 import json
 
 from src.db.models import Expense, Budget, User, Goal
-from src.prompts.budget_prompts import BudgetPrompts
-from src.services.llm_interface import LLMInterface
+# from src.prompts.budget_prompts import BudgetPrompts  # Circular import - removed
+from src.services.llm_client import call_llm
 from src.security.anonymizer import anonymizer_service
 
 
@@ -25,9 +25,8 @@ class SpendingAnalyzer:
     """Service for analyzing user spending patterns and generating insights"""
     
     def __init__(self):
-        self.llm = LLMInterface()
         self.anonymizer = anonymizer_service
-        self.prompts = BudgetPrompts()
+        # self.prompts = BudgetPrompts()  # Removed - not used
     
     async def analyze_spending_habits(
         self,

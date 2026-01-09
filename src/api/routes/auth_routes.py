@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 import uuid
 from src.db.session import get_db
 from src.db.models import User, UserProfile
-from schemas.user_schema import UserCreate, UserLogin
+from src.api.schemas.user_schema import CreateUser, LoginUser
 from src.security.auth import auth_service
 from src.api.schemas.user_schema import CreateUser, LoginUser
 from src.api.schemas.token_schema import Token
@@ -22,7 +22,7 @@ def signup(user_data: CreateUser, db: Session = Depends(get_db)):
     hashed_pwd = auth_service.get_password_hash(user_data.password)
     new_user = User(
         email=user_data.email,
-        hashed_password=hashed_pw,
+        hashed_password=hashed_pwd,
         full_name=user_data.full_name,
     )
 

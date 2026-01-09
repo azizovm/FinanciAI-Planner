@@ -1,4 +1,4 @@
-from db.session import get_db
+from src.db.session import get_db
 from sqlalchemy.orm import Session
 from fastapi import APIRouter, HTTPException, status, Depends
 from typing import List, Optional
@@ -7,7 +7,7 @@ from ..schemas.user_schema import (
     User, UserProfile, FinancialSummary,
     UserStatus, EmploymentStatus, MaritalStatus
 )
-from db.models import User as dbUser, UserProfile as dbUserProfile, FinancialSummaryRecord
+from src.db.models import User as dbUser, UserProfile as dbUserProfile, FinancialSummaryRecord
 from src.services.financial_summary_service import financial_summary_service
 
 router = APIRouter(prefix="/users", tags=["users"])

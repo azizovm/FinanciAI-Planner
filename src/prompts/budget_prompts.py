@@ -9,7 +9,6 @@ These prompts are designed to:
 """
 
 from typing import Dict, Any, Optional
-from src.services.budget_service import BudgetData
 
 
 def build_budget_analysis_prompt(analysis: Dict[str, Any], goal: Optional[str] = None) -> str:

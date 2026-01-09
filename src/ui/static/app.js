@@ -36,6 +36,12 @@ function fmtCurrency(value) {
   return `€${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+function fmtDate(dateStr) {
+  if (!dateStr) return "—";
+  const d = new Date(dateStr);
+  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleDateString();
+}
+
 // Escape HTML to avoid injection, then convert simple markdown-like lists
 function escapeHtml(unsafe) {
   if (!unsafe && unsafe !== 0) return "";
@@ -142,6 +148,7 @@ function initDashboard() {
   renderPortfolioChart();
   renderSpendingCategories();
   renderPortfolioList();
+  primeBudgetFormDefaults();
 }
 
 function updateSummaryCards() {
@@ -421,6 +428,139 @@ function setLoading(isLoading) {
   $("btn-compare").textContent = isLoading ? "Working…" : "Compare";
 }
 
+// ============ BUDGET CRUD (links API /api/budgets) ============
+
+const uiUserId = 1; // TODO: replace with authenticated user id once auth is wired
+
+function primeBudgetFormDefaults() {
+  const start = $("budget_start");
+  if (start && !start.value) {
+    start.valueAsDate = new Date();
+  }
+}
+
+function setBudgetCrudError(msg) {
+  const el = $("budget-crud-error");
+  if (!el) return;
+  if (!msg) {
+    el.hidden = true;
+    el.textContent = "";
+    return;
+  }
+  el.hidden = false;
+  el.textContent = msg;
+}
+
+function computeEndDate(period, startDateStr) {
+  const d = startDateStr ? new Date(startDateStr) : new Date();
+  if (Number.isNaN(d.getTime())) return null;
+  const copy = new Date(d.getTime());
+  switch (period) {
+    case "weekly":
+      copy.setDate(copy.getDate() + 7);
+      break;
+    case "biweekly":
+      copy.setDate(copy.getDate() + 14);
+      break;
+    case "monthly":
+      copy.setMonth(copy.getMonth() + 1);
+      break;
+    case "quarterly":
+      copy.setMonth(copy.getMonth() + 3);
+      break;
+    case "annual":
+      copy.setFullYear(copy.getFullYear() + 1);
+      break;
+    default:
+      copy.setMonth(copy.getMonth() + 1);
+  }
+  return copy.toISOString();
+}
+
+async function fetchBudgets() {
+  const res = await fetch(`/api/budgets/user/${uiUserId}`);
+  if (!res.ok) {
+    throw new Error(`Failed to load budgets (${res.status})`);
+  }
+  return res.json();
+}
+
+function renderBudgets(budgets) {
+  const tbody = $("budget-table")?.querySelector("tbody");
+  const empty = $("budget-empty-state");
+  if (!tbody) return;
+  tbody.innerHTML = "";
+
+  if (!budgets || budgets.length === 0) {
+    if (empty) empty.hidden = false;
+    return;
+  }
+  if (empty) empty.hidden = true;
+
+  budgets.forEach((b) => {
+    const tr = document.createElement("tr");
+    const remaining = Math.max((b.allocated_amount || 0) - (b.spent_amount || 0), 0);
+    const badgeClass = b.status === "active" ? "success" : b.status === "warning" ? "warning" : b.status === "exceeded" ? "danger" : "neutral";
+    tr.innerHTML = `
+      <td>${escapeHtml(b.category)}</td>
+      <td>${fmtCurrency(b.allocated_amount || 0)}</td>
+      <td>${fmtCurrency(b.spent_amount || 0)}</td>
+      <td>${fmtCurrency(remaining)}</td>
+      <td><span class="badge ${badgeClass}">${escapeHtml(b.status || "—")}</span></td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+async function refreshBudgets() {
+  try {
+    setBudgetCrudError(null);
+    const budgets = await fetchBudgets();
+    renderBudgets(budgets);
+  } catch (err) {
+    setBudgetCrudError(err.message || String(err));
+  }
+}
+
+async function handleCreateBudget(evt) {
+  evt.preventDefault();
+  setBudgetCrudError(null);
+
+  const category = $("budget_category")?.value.trim();
+  const allocated = parseFloat($("budget_amount")?.value);
+  const period = $("budget_period")?.value;
+  const startDateStr = $("budget_start")?.value;
+  const endIso = computeEndDate(period, startDateStr);
+
+  if (!category) return setBudgetCrudError("Category is required.");
+  if (!Number.isFinite(allocated) || allocated <= 0) return setBudgetCrudError("Allocated amount must be greater than 0.");
+  if (!endIso) return setBudgetCrudError("Please choose a valid start date.");
+
+  const payload = {
+    user_id: uiUserId,
+    category,
+    allocated_amount: allocated,
+    spent_amount: 0,
+    period,
+    start_date: startDateStr ? new Date(startDateStr).toISOString() : new Date().toISOString(),
+    end_date: endIso,
+    currency: "EUR",
+    status: "active",
+    is_flexible: false,
+    rollover_unused: false,
+  };
+
+  try {
+    await postJson("/api/budgets/", payload);
+    await refreshBudgets();
+    const form = document.getElementById("budget-crud-form");
+    if (form) form.reset();
+    primeBudgetFormDefaults();
+  } catch (err) {
+    setBudgetCrudError(err.message || String(err));
+  }
+}
+
 // ============ BUDGET FUNCTIONALITY ============
 
 // Fixed expense inputs are used now (rent, groceries, transport, entertainment)
@@ -480,6 +620,39 @@ function setBudgetError(msg) {
   el.textContent = msg;
 }
 
+function clearBudgetFieldErrors() {
+  const incomeInput = $("monthly_income");
+  const goalInput = $("saving_goal");
+  if (incomeInput) incomeInput.classList.remove("input-error");
+  if (goalInput) goalInput.classList.remove("input-error");
+}
+
+function markBudgetFieldErrors(missingFields) {
+  if (missingFields.includes("income")) {
+    const incomeInput = $("monthly_income");
+    if (incomeInput) incomeInput.classList.add("input-error");
+  }
+  if (missingFields.includes("goal")) {
+    const goalInput = $("saving_goal");
+    if (goalInput) goalInput.classList.add("input-error");
+  }
+}
+
+function validateBudgetRequiredFields() {
+  const income = parseFloat($("monthly_income")?.value);
+  const goal = parseFloat($("saving_goal")?.value);
+  const missingFields = [];
+
+  if (!Number.isFinite(income) || income <= 0) {
+    missingFields.push("income");
+  }
+  if (!Number.isFinite(goal) || goal <= 0) {
+    missingFields.push("goal");
+  }
+
+  return missingFields;
+}
+
 function renderBudgetResults(analysis) {
   // Update summary stats
   $("budget-income").textContent = fmtCurrency(analysis.monthly_income);
@@ -487,12 +660,58 @@ function renderBudgetResults(analysis) {
   $("budget-available").textContent = fmtCurrency(analysis.available_for_savings);
   $("budget-savings-rate").textContent = fmtPct(analysis.savings_rate / 100);
   
-  // Render insights (shortened, with bold titles)
+  // Render insights (show 3 initially, with expand/collapse option)
   const insightsList = $("budget-insights-list");
   insightsList.innerHTML = "";
   const rawInsights = (analysis.insights || []);
-  const maxInsights = 6;
-  rawInsights.slice(0, maxInsights).forEach(insight => {
+  const initialCount = 3;
+  
+  // Store all insights for toggle functionality
+  window.__allInsights = rawInsights;
+  window.__insightsExpanded = false;
+  
+  // Render initial insights
+  renderInsights(rawInsights, initialCount);
+  
+  // Show/hide toggle button
+  const toggleBtn = $("insights-toggle-btn");
+  if (rawInsights.length > initialCount) {
+    toggleBtn.hidden = false;
+    toggleBtn.textContent = `Show More Insights (${rawInsights.length - initialCount} more)`;
+    toggleBtn.onclick = toggleInsights;
+  } else {
+    toggleBtn.hidden = true;
+  }
+  
+  // Render expense categories
+  const categoriesContainer = $("budget-categories-list");
+  categoriesContainer.innerHTML = "";
+  (analysis.categories || []).forEach(cat => {
+    const item = document.createElement("div");
+    item.className = "budget-category-item";
+    item.innerHTML = `
+      <div class="category-name">${cat.name}</div>
+      <div class="category-amount">${fmtCurrency(cat.amount)}</div>
+      <div class="category-pct">${cat.percentage.toFixed(1)}% of income</div>
+    `;
+    categoriesContainer.appendChild(item);
+  });
+  
+  // Show results container first
+  $("budget-results").hidden = false;
+  
+  // Render chart after DOM has updated
+  requestAnimationFrame(() => {
+    renderBudgetChart(analysis.categories);
+    $("budget-results").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  });
+}
+
+function renderInsights(insights, count) {
+  const insightsList = $("budget-insights-list");
+  insightsList.innerHTML = "";
+  
+  insights.slice(0, count).forEach(insight => {
     const li = document.createElement("li");
 
     // Split into title and body using first ':' if present
@@ -520,32 +739,24 @@ function renderBudgetResults(analysis) {
 
     insightsList.appendChild(li);
   });
-  if (rawInsights.length > maxInsights) {
-    const more = document.createElement("li");
-    more.className = "muted";
-    more.textContent = `...and ${rawInsights.length - maxInsights} more insights.`;
-    insightsList.appendChild(more);
+}
+
+function toggleInsights() {
+  const toggleBtn = $("insights-toggle-btn");
+  const initialCount = 3;
+  const allInsights = window.__allInsights || [];
+  
+  if (!window.__insightsExpanded) {
+    // Expand to show all
+    renderInsights(allInsights, allInsights.length);
+    window.__insightsExpanded = true;
+    toggleBtn.textContent = "Show Less Insights";
+  } else {
+    // Collapse to show initial
+    renderInsights(allInsights, initialCount);
+    window.__insightsExpanded = false;
+    toggleBtn.textContent = `Show More Insights (${allInsights.length - initialCount} more)`;
   }
-  
-  // Render expense categories
-  const categoriesContainer = $("budget-categories-list");
-  categoriesContainer.innerHTML = "";
-  (analysis.categories || []).forEach(cat => {
-    const item = document.createElement("div");
-    item.className = "budget-category-item";
-    item.innerHTML = `
-      <div class="category-name">${cat.name}</div>
-      <div class="category-amount">${fmtCurrency(cat.amount)}</div>
-      <div class="category-pct">${cat.percentage.toFixed(1)}% of income</div>
-    `;
-    categoriesContainer.appendChild(item);
-  });
-  
-  // Render chart
-  renderBudgetChart(analysis.categories);
-  
-  $("budget-results").hidden = false;
-  $("budget-results").scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
 function renderBudgetChart(categories) {
@@ -602,23 +813,21 @@ function renderBudgetChart(categories) {
 }
 
 async function handleAnalyzeBudget() {
+  clearBudgetFieldErrors();
   setBudgetError(null);
-  $("budget-results").hidden = true;
   $("budget-recommendation").hidden = true;
+  
+  const missingFields = validateBudgetRequiredFields();
+  if (missingFields.length > 0) {
+    markBudgetFieldErrors(missingFields);
+    setBudgetError("Monthly Income and Monthly Saving Goal fields cannot be empty and must be greater than 0.");
+    return;
+  }
   
   const payload = buildBudgetRequest();
   
-  if (!payload.monthly_income || payload.monthly_income <= 0) {
-    setBudgetError("Please enter a valid monthly income.");
-    return;
-  }
-  
   if (payload.expenses.length === 0) {
     setBudgetError("Please provide at least one expense amount (rent, groceries, transport, entertainment).");
-    return;
-  }
-  if (!payload.saving_goal || payload.saving_goal <= 0) {
-    setBudgetError("Please enter a valid monthly saving goal (greater than 0).");
     return;
   }
   
@@ -631,22 +840,21 @@ async function handleAnalyzeBudget() {
 }
 
 async function handleGetRecommendation() {
+  clearBudgetFieldErrors();
   setBudgetError(null);
   $("budget-recommendation").hidden = true;
   
-  const payload = buildBudgetRequest();
-  
-  if (!payload.monthly_income || payload.monthly_income <= 0) {
-    setBudgetError("Please enter a valid monthly income.");
+  const missingFields = validateBudgetRequiredFields();
+  if (missingFields.length > 0) {
+    markBudgetFieldErrors(missingFields);
+    setBudgetError("Monthly Income and Monthly Saving Goal fields cannot be empty and must be greater than 0.");
     return;
   }
+  
+  const payload = buildBudgetRequest();
   
   if (payload.expenses.length === 0) {
     setBudgetError("Please provide at least one expense amount (rent, groceries, transport, entertainment).");
-    return;
-  }
-  if (!payload.saving_goal || payload.saving_goal <= 0) {
-    setBudgetError("Please enter a valid monthly saving goal (greater than 0).");
     return;
   }
   
@@ -733,6 +941,16 @@ $("btn-get-recommendation").addEventListener("click", async (e) => {
   await handleGetRecommendation();
 });
 
+const budgetCrudForm = document.getElementById("budget-crud-form");
+if (budgetCrudForm) {
+  budgetCrudForm.addEventListener("submit", handleCreateBudget);
+}
+
+const refreshBudgetsBtn = document.getElementById("btn-refresh-budgets");
+if (refreshBudgetsBtn) {
+  refreshBudgetsBtn.addEventListener("click", () => refreshBudgets());
+}
+
 $("chat-send").addEventListener("click", handleChatSend);
 
 $("chat-input").addEventListener("keypress", (e) => {
@@ -747,5 +965,6 @@ document.addEventListener("DOMContentLoaded", () => {
   // UI uses fixed expense inputs now
   const copyBtn = $("btn-copy-recommendation");
   if (copyBtn) copyBtn.addEventListener('click', copyRecommendation);
+  refreshBudgets();
 });
 

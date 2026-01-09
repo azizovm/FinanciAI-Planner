@@ -2,7 +2,7 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError
 from sqlalchemy.orm import Session
-from db.session import get_db
+from src.db.session import get_db
 from src.security.auth import auth_service
 from src.api.schemas.token_schema import TokenData
 from src.db.models import User
