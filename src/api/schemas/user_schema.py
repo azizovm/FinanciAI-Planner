@@ -1,7 +1,9 @@
+import re
 from pydantic import BaseModel, Field, EmailStr, field_validator
 from typing import Optional
 from datetime import datetime
 from enum import Enum
+from zxcvbn import zxcvbn
 
 
 class UserStatus(str, Enum):
@@ -160,21 +162,40 @@ class FinancialSummary(BaseModel):
             }
         }
 
-class UserCreate(BaseModel):
+class CreateUser(BaseModel):
     email: EmailStr = Field(..., description="User email address")
-    password: str = Field(..., min_length=8, description="Password (min 8 chars)")
+    password: str = Field(..., min_length=8, description="Password (min 8 characters)")
     full_name: Optional[str] = Field(None, max_length=200, description="Full name")
 
     class Config:
         json_schema_extra = {
             "example": {
                 "email": "newuser@example.com",
-                "password": "securePassword123",
+                "password": "securePassword123.",
                 "full_name": "Alice Smith"
             }
         }
 
-class UserLogin(BaseModel):
+
+@field_validator("password")
+@classmethod
+def validate_pwd_strength(cls, pwd: str):
+    if not re.search(r"[!@#$%^&*(),.?\":{}|<>]", pwd):
+        raise ValueError("Password must contain at least one special character like !@#$,.")
+
+    strength = zxcvbn(pwd)
+    pwd_score = strength["score"]
+
+    if pwd_score < 3:
+
+        warning = strength["feedback"]["warning"]
+        if not warning:
+            warning = "Password is common or weak"
+        raise ValueError(f"Invalid Password: {warning}")
+
+    return pwd
+
+class LoginUser(BaseModel):
     email: EmailStr = Field(..., description="User email address")
     password: str = Field(..., description="User password")
 
@@ -182,6 +203,6 @@ class UserLogin(BaseModel):
         json_schema_extra = {
             "example": {
                 "email": "user@example.com",
-                "password": "securePassword123"
+                "password": "securePassword123."
             }
         }

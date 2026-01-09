@@ -1,131 +1,162 @@
 import sys
 import os
+import json
 import pytest
+import re
 from datetime import timedelta, datetime, timezone
-from security.encryption import encryption_service
-from security.anonymizer import anonymizer_service
-from security.auth import auth_service
-from services.llm_interface import llm_service
 from jose import jwt
-from src.security.monitoring import security_logger
+from fastapi.testclient import TestClient
+from src.main import app
+from security.encryption import encryption_service
+from security.anonymizer import AnonymizerService
+from security.auth import auth_service
+from services.llm_interface import LLMInterface
+from security.secure_logger import security_logger
 
 sys.path.append(os.path.join(os.path.dirname(__file__), '..', 'src'))
 
-def test_security_basics():
-    print("STARTING SECURITY LAYER TEST\n")
-    print("TEST 1: ANONYMIZER")
+client = TestClient(app)
 
-    raw_goal_data = {
+class MockMessage:
+    def __init__(self, content):
+        self.content = content
+
+class MockChoice:
+    def __init__(self, message):
+        self.message = message
+
+class MockResponse:
+    def __init__(self, content):
+        self.choices = [MockChoice(MockMessage(content))]
+
+class MockOpenAIClient:
+    def __init__(self):
+        self.chat = self
+        self.completions = self
+
+    def create(self, messages, response_format=None, **kwargs):
+        user_content = messages[1]['content']
+        token_match = re.search(r"USER_[a-f0-9-]{8}", user_content)
+        user_token = token_match.group(0) if token_match else "USER_UNKNOWN"
+
+        print(f"\n[MOCK LLM] Received: {user_content[:50]}")
+        print(f"[MOCK LLM] Found Token: {user_token}")
+
+        fake_response_json = json.dumps({
+            "user_id": 1,
+            "title": f"Financial Plan for {user_token}",
+            "description": "Stop buying so much coffee.",
+            "category": "mock_test",
+            "target_amount": 10000.0,
+            "priority": "high",
+            "advice_notes": f"Hey {user_token}, this is a test response."
+        })
+
+        return MockResponse(fake_response_json)
+
+def test_anonymizer_pii_stripping():
+    print("\nTest 1: Anonymizing PII and Removal of Unnecessary Metadata")
+    anonymizer = AnonymizerService()
+
+    raw_data = {
         "user_id": 1,
-        "title": "Surgery Fund for Mary Stone",
-        "description": "Save for Mom's surgery. Call Dr. Bob at 555-0199 in New York.",  # Should be MASKED
-        "category": "health",
-        "target_amount": 5000.0,
-        "notes": "Email details to mom@test.com",
-        "created_at": "2025-12-22",
-        "updated_at": "2025-12-25",
-        "completed_at": "2025-12-28"
+        "name": "John Doe",
+        "title": "Surgery Fund for John Doe",
+        "description": "Call 555-0199.",
+        "notes": "Email john_doe@test.com",
     }
 
-    print(f"Input Data: {raw_goal_data}")
+    clean_data = anonymizer.anonymize_user_profile(raw_data)
 
-    clean_data = anonymizer_service.anonymize_user_profile(raw_goal_data)
+    assert "user_id" not in clean_data, "user_id should be removed"
+    assert "John Doe" not in clean_data.get("title", ""), "Name in title not masked"
+    assert "John Doe" not in clean_data.get("name", ""), "Name field not masked"
+    assert "USER_" in clean_data.get("title", ""), "Should replace name with USER_ token"
+    assert "[EMAIL ANONYMIZED]" in clean_data.get("notes", ""), "Email not masked"
+    assert "[PHONE ANONYMIZED]" in clean_data.get("description", ""), "Phone not masked"
 
-    if "user_id" in clean_data:
-        print("Failed to delete user id")
-    elif "[EMAIL ANONYMIZED]" not in clean_data.get("notes",""):
-        print("Failed to anonymize email")
-    elif "[PHONE ANONYMIZED]" not in clean_data.get("description",""):
-        print("Failed to anonymize phone number")
+def test_encryption_decryption():
+    print("\nTest 2: Encryption/Decryption")
+    sensitive_info = "263385384745268"
 
-    elif "Mary Stone" in clean_data.get("title", ""):
-        print("Failed: Real name 'Mary Stone' is still visible in title!")
+    encrypted_text = encryption_service.encrypt_data(sensitive_info)
+    assert encrypted_text != sensitive_info
 
-    # 2. Ensure Token is PRESENT
-    elif "USER_" not in clean_data.get("title", ""):
-        print("Failed: Name was masked, but not with a 'USER_...' token.")
-    else:
-        print(f"{clean_data}")
-        print("Success: Unnecessary infos deleted. Also PII is anonymized")
+    decrypted_text = encryption_service.decrypt_data(encrypted_text)
+    assert decrypted_text == sensitive_info
 
-    print("\nTEST 2: Data Encryption")
-    sensitive_info = "MySecretBankAccountNumber"
+def test_pwd_hashing():
+    print("\nTest 3: Password Hashing")
+    original_pwd = "securePassword123."
+    hashed_pwd = auth_service.get_password_hash(original_pwd)
 
-    try:
-        cipher_text = encryption_service.encrypt_data(sensitive_info)
-        print(f"Encrypted: {cipher_text[:15]}...")
+    assert hashed_pwd != original_pwd
+    assert auth_service.verify_password(original_pwd, hashed_pwd) == True
+    assert auth_service.verify_password("securePassword123", hashed_pwd) == False
 
-        plain_text = encryption_service.decrypt_data(cipher_text)
 
-        if plain_text == sensitive_info:
-            print(f"SUCCESS: Decrypted data matches original.")
-        else:
-            print(f"FAILED: Data mismatch!")
-
-    except Exception as e:
-        print(f"{str(e)}")
-
-    print("\nTEST 3: Authentication Flow")
-
-    user_password = "securePassword123"
-    hashed = auth_service.get_password_hash(user_password)
-    is_valid = auth_service.verify_password(user_password, hashed)
-
-    if is_valid:
-        print("Password Hashing: Verified successfully.")
-    else:
-        print("Password Hashing Failed.")
-
+def test_token_generation_expiry():
+    print("\nTest 4 Token Generation/Expiry")
     user_data = {"sub": "test_user_id"}
+
     token = auth_service.create_access_token(user_data)
-    print(f"Token Generated: {token[:15]}...")
+    decoded = auth_service.decode_access_token(token)
+    assert decoded["sub"] == "test_user_id"
 
-    try:
-        decoded = auth_service.decode_token(token)
-        if decoded["sub"] == "test_user_id":
-            print("Token Decode: Verified successfully.")
-    except ValueError as e:
-        print(f"Token Decode Failed: {e}")
+    expired_data = user_data.copy()
+    expired_data["exp"] = datetime.now(timezone.utc) - timedelta(minutes=1)
 
-    print("Testing Expired Token")
+    bad_token = jwt.encode(expired_data, os.getenv("SECRET_KEY"), algorithm=os.getenv("ALGORITHM", "HS256"))
 
-    expired_payload = user_data.copy()
-    expired_payload["exp"] = datetime.now(timezone.utc) - timedelta(days=1)
-    bad_token = jwt.encode(expired_payload, os.getenv("SECRET_KEY"), algorithm="HS256")
+    with pytest.raises(Exception):
+        auth_service.decode_access_token(bad_token)
 
-    try:
-        auth_service.decode_token(bad_token)
-        print("FAILED: Setup accepted an expired token!")
-    except ValueError:
-        print("SUCCESS: Expired token was strictly rejected.")
+def test_llm_interface_flow():
+    print("\nTest 5: Full LLM Interface Flow")
+    mock_client = MockOpenAIClient()
+    interface = LLMInterface(mock_client)
 
-@pytest.mark.asyncio
-async def test_financial_advice_pipeline():
-    input_text = "My name is Alice and I earn 5000 dollars."
-    print(f"\n🧪 Testing with input: {input_text}")
-    final_response = await llm_service.get_financial_advice(input_text)
-    print(f"✅ Final Result: {final_response}")
-    assert isinstance(final_response, str)
-    assert len(final_response) > 0
-    assert "Alice" in final_response, "Failed: The real name 'Alice' was not restored in the final response!"
+    user_input = "Help me save for a new phone."
+    user_profile = {
+        "name": "John Doe",
+        "notes": "Spending too much.",
+        "salary": 1200,
+        "description": "John Doe needs a saving for a phone, but has lots of expenditures."
+    }
 
+    final_response = interface.get_structured_response(user_input, user_profile)
 
-def test_log_monitoring():
-    print("\n--- TEST 5: LOG MONITORING ---")
+    assert isinstance(final_response, dict), "Output must be JSON dict"
+    json_str = json.dumps(final_response)
+    assert "John Doe" in json_str, "Deanonymizer failed to restore real name"
+    assert "USER_" not in json_str, "Deanonymizer left a USER_ token in the final output"
 
-    secret_message = "CRITICAL ERROR: Payment failed for Mary Stone at mary@test.com"
-    print(f"👀 Attempting to log: '{secret_message}'")
+def test_security_logger():
+    print("\nTest 6: Security Logger")
 
-    security_logger.error(secret_message)
+    error_message = "CRITICAL ERROR: Payment failed for John Doe at john_doe@test.com"
+
+    if not os.path.exists("logs"):
+        os.makedirs("logs")
     log_path = "logs/security_audit.log"
+
+    security_logger.error(error_message)
+
     with open(log_path, "r") as f:
-        log_content = f.read()
+        log_content = f.readlines()
 
-    last_log = log_content.strip().split("\n")[-1]
-    print(f"📄 Written to file:   '{last_log}'")
+    last_log = log_content[-1]
 
-    assert "Mary Stone" not in last_log, "❌ FAILED: Real name leaked into logs!"
-    assert "USER_" in last_log, "✅ Name was successfully masked in logs."
-    assert "[EMAIL" in last_log or "@" not in last_log.split()[-1], "✅ Email was masked."
+    assert "John Doe" not in last_log, "Real Name leaked into logs"
+    assert "john_doe@test.com" not in last_log, "Real Email leaked into logs"
+    assert "USER_" in last_log, "Name should be replaced with token in logs"
 
-    print("✅ Log Monitoring Success: PII was scrubbed before hitting the disk.")
+def test_auth_middleware():
+    print("\nTest 7: API Middleware")
+
+    response = client.post("/finance/generate-plan", json={"user_input": "test"})
+    assert response.status_code == 401, "Should block request without token"
+
+    headers = {"Authorization": "Bearer fake_token_123"}
+    response = client.post("/finance/generate-plan", headers=headers, json={"user_input": "test"})
+    assert response.status_code == 401, "Should block request with bad token"

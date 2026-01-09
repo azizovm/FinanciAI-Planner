@@ -1,18 +1,19 @@
 import logging
 import sys
 import os
-from src.security.anonymizer import anonymizer_service
+from src.security.anonymizer import AnonymizerService
 
-LOG_DIR = "logs"
-LOG_FILE = os.path.join(LOG_DIR, "security_audit.log")
+LOG_FILE = os.path.join("logs", "security_audit.log")
 
-if not os.path.exists(LOG_DIR):
-    os.makedirs(LOG_DIR)
+if not os.path.exists("logs"):
+    os.makedirs("logs")
+
+log_anonymizer = AnonymizerService()
 
 class PIIMaskingFilter(logging.Filter):
     def filter(self, record):
         if isinstance(record.msg, str):
-            record.msg = anonymizer_service.mask_pii(record.msg)
+            record.msg = log_anonymizer.mask_pii(record.msg)
         return True
 
 

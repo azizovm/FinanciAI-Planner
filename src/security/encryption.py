@@ -11,24 +11,22 @@ class EncryptionService:
             raise ValueError("ENCRYPTION_KEY is missing")
 
         self.key = key.encode()
-        self.cipher = Fernet(self.key)
+        try:
+            self.cipher = Fernet(self.key)
+        except ValueError:
+            raise ValueError("Invalid key: ENCRYPTION_KEY must be generated using Fernet.generate_key() to be compatible")
 
     def encrypt_data(self, data: str) -> str:
         if not data:
             raise ValueError("Empty data")
 
         data_string = str(data)
-        encrypted_bytes = self.cipher.encrypt(data_string.encode())
-        return encrypted_bytes.decode()
+        return self.cipher.encrypt(data_string.encode()).decode()
 
     def decrypt_data(self, encrypted_token: str) -> str:
         if not encrypted_token:
             raise ValueError("Empty data")
-        try:
-            decrypted_bytes = self.cipher.decrypt(encrypted_token.encode())
-            return decrypted_bytes.decode()
-        except Exception as e:
-            print(f"Decryption failed: {e}")
-            return None
+
+        return self.cipher.decrypt(encrypted_token.encode()).decode()
 
 encryption_service = EncryptionService()
