@@ -1,7 +1,7 @@
 import re
 import spacy
 import uuid
-from typing import Dict, Any
+from typing import Dict, Any, List, Union
 
 
 class AnonymizerService:
@@ -27,6 +27,8 @@ class AnonymizerService:
         for entity in doc.ents:
             if entity.label_ == "PERSON":
                 names_to_anonymize.append(entity.text)
+
+        names_to_anonymize.sort(key=len, reverse=True)
 
         for name in names_to_anonymize:
             existing_token = None
@@ -56,7 +58,7 @@ class AnonymizerService:
             if key in clean_data:
                 del clean_data[key]
 
-        text_fields_to_anonymize = ["description", "notes", "title"]
+        text_fields_to_anonymize = ["description", "notes", "title", "name"]
 
         for field in text_fields_to_anonymize:
             if field in clean_data:
@@ -65,11 +67,24 @@ class AnonymizerService:
 
         return clean_data
 
-    def deanonymize_user_profile(self, text: str) -> str:
+    def deanonymize_string(self, text: str) -> str:
         clean_text = text
         for token, real_name in self.token_map.items():
             if token in clean_text:
                 clean_text = clean_text.replace(token, real_name)
         return clean_text
 
-anonymizer_service = AnonymizerService()
+    def deanonymize_user_profile(self, data: Union[Dict, List, str]) -> Any:
+        if isinstance(data, list):
+            return [self.deanonymize_user_profile(item) for item in data]
+
+        if isinstance(data, dict):
+            new_data = {}
+            for key, value in data.items():
+                new_data[key] = self.deanonymize_user_profile(value)
+            return new_data
+
+        if isinstance(data, str):
+            return self.deanonymize_string(data)
+
+        return data

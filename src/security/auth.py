@@ -17,17 +17,17 @@ class AuthService:
     def verify_password(self, original_pwd: str, hashed_pwd: str) -> bool:
         return pwd_context.verify(original_pwd, hashed_pwd)
 
-    def create_access_token(self, data: Dict,) -> str:
+    def create_access_token(self, data: Dict[str, any]) -> str:
         if not SECRET_KEY:
             raise ValueError("There is no SECRET_KEY")
 
-        to_encode = data.copy()
-        expire = datetime.now(timezone.utc) + timedelta(minutes=30)
-        to_encode.update({"exp": expire})
-        encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+        data_to_encode = data.copy()
+        expiration_time = datetime.now(timezone.utc) + timedelta(minutes=30)
+        data_to_encode.update({"exp": expiration_time})
+        encoded_jwt = jwt.encode(data_to_encode, SECRET_KEY, algorithm=ALGORITHM)
         return encoded_jwt
 
-    def decode_token(self, token: str) -> Dict:
+    def decode_access_token(self, token: str) -> Dict[str, any]:
         try:
             return jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         except JWTError:

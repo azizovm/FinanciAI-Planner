@@ -1,48 +1,36 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, EmailStr
 from sqlalchemy.orm import Session
 from src.db.session import get_db
 from src.db.models import User
 from src.security.auth import auth_service
+from src.api.schemas.user_schema import CreateUser, LoginUser
+from src.api.schemas.token_schema import Token
 
-class UserSignup(BaseModel):
-    email: EmailStr
-    password: str
-    full_name: str | None = None
+router = APIRouter()
 
-class UserLogin(BaseModel):
-    email: EmailStr
-    password: str
-
-class TokenResponse(BaseModel):
-    access_token: str
-    token_type: str
-
-router = APIRouter(prefix="/auth", tags=["Authentication"])
-
-@router.post("/signup", status_code=status.HTTP_201_CREATED)
-def signup(user_data: UserSignup, db: Session = Depends(get_db)):
+@router.post("/signup", status_code= status.HTTP_201_CREATED)
+def signup(user_data: CreateUser, db: Session = Depends(get_db)):
     existing_user = db.query(User).filter(User.email == user_data.email).first()
     if existing_user:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Email already registered"
+            status_code= status.HTTP_400_BAD_REQUEST,
+            detail= "Email is already registered"
         )
 
-    hashed_pw = auth_service.get_password_hash(user_data.password)
+    hashed_pwd = auth_service.get_password_hash(user_data.password)
     new_user = User(
-        email=user_data.email,
-        hashed_password=hashed_pw,
-        full_name=user_data.full_name
+        email= user_data.email,
+        hashed_password= hashed_pwd,
+        full_name= user_data.full_name
     )
     db.add(new_user)
     db.commit()
     db.refresh(new_user)
 
-    return {"message": "User created successfully", "user_id": new_user.id}
+    return {"user_id": new_user.id}
 
-@router.post("/login", response_model=TokenResponse)
-def login(login_data: UserLogin, db: Session = Depends(get_db)):
+@router.post("/login", response_model=Token)
+def login(login_data: LoginUser, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == login_data.email).first()
 
     if not user or not auth_service.verify_password(login_data.password, user.hashed_password):
@@ -57,5 +45,7 @@ def login(login_data: UserLogin, db: Session = Depends(get_db)):
 
     return {
         "access_token": access_token,
-        "token_type": "bearer"
+        "token_type": "bearer",
+        "user_id": user.id,
+        "user_name": user.full_name
     }
