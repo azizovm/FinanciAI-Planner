@@ -77,32 +77,78 @@ class BudgetAnalyzer:
                           spending_percentage: float, available_for_savings: float,
                           categories: List[Dict[str, Any]]) -> List[str]:
         """Generate key insights about the budget."""
-        insights = []
+        insights: List[str] = []
 
-        # Spending percentage insight
-        if spending_percentage <= 50:
-            insights.append("✓ Excellent spending discipline—well below 50% of income")
-        elif spending_percentage <= 70:
-            insights.append("→ Moderate spending—about right for a balanced budget")
+        # Basic budget insights (observational, educational)
+        pct = spending_percentage
+        insights.append(f"Observation: total expenses are {total_expenses:.2f}, which is {pct:.1f}% of monthly income.")
+        if pct <= 50:
+            insights.append("Context: This level of expenses is generally considered low relative to income and typically allows greater capacity to accumulate reserves.")
+        elif pct <= 70:
+            insights.append("Context: This level of expenses is generally considered moderate relative to income and is common for balanced budgets.")
         else:
-            insights.append("⚠ High spending—over 70% of income, consider optimizing")
+            insights.append("Context: This level of expenses is generally considered high relative to income and may limit the ability to build reserves.")
 
-        # Savings rate insight
-        if available_for_savings > 0:
-            insights.append(f"✓ Can save €{available_for_savings:.0f}/month ({(available_for_savings/budget.monthly_income)*100:.0f}% savings rate)")
+        # Savings rate explanation (general financial-literacy terms)
+        if budget.monthly_income and budget.monthly_income > 0:
+            savings_rate = (available_for_savings / budget.monthly_income) * 100
         else:
-            insights.append("⚠ Expenses exceed income—budget needs adjustment")
+            savings_rate = 0.0
 
-        # Identify largest expense
+        insights.append(f"Observation: available for saving or discretionary use is {available_for_savings:.2f} ({savings_rate:.1f}% of income).")
+        insights.append("Explanation: The savings rate is the portion of income that remains after expenses; it reflects how much can be set aside for reserves or future goals.")
+
+        # Flag unusually high or low values as observations
+        if savings_rate < 5:
+            insights.append("Observation: The savings rate is low compared with typical benchmarks; this often indicates limited spare cashflow.")
+        if savings_rate > 50:
+            insights.append("Observation: The savings rate is high compared with typical budgets; this can indicate strong prioritization of saving or unusually low spending.")
+
+        # Savings interpretation: typical indications and trade-offs
+        insights.append("Savings interpretation: High savings rates typically indicate greater capacity to build financial buffers or fund future goals, while low savings rates typically indicate tighter cashflow and less buffer for unexpected expenses.")
+        insights.append("Trade-offs: Higher savings rates can improve long-term sustainability but may reduce short-term flexibility; lower savings rates can allow more short-term flexibility but may reduce resilience to shocks.")
+
+        # Largest expense observation
         if categories:
             largest = max(categories, key=lambda x: x['amount'])
-            if largest['percentage'] > 25:
-                insights.append(f"📌 Largest expense: {largest['name']} (€{largest['amount']:.0f}, {largest['percentage']:.0f}%)")
+            insights.append(f"Observation: largest expense category is {largest['name']} ({largest['percentage']:.1f}% of income).")
 
-        # Goal-based insight
-        if budget.saving_goal:
-            insights.append(f"🎯 Goal: {budget.saving_goal}")
-            if available_for_savings > 0:
-                insights.append(f"   With €{available_for_savings:.0f}/month savings, you're on track")
+        # Investment overview (educational, non-prescriptive)
+        insights.append("Investment overview (educational):")
+        # Savings accounts
+        insights.append("- Savings accounts — Risk level: Low. Typical return: Low and relatively stable (qualitative). Liquidity: High; funds are generally readily accessible. Risk-preference context: Often aligns with low risk preferences focused on capital preservation.")
+        # Bonds
+        insights.append("- Bonds — Risk level: Low to Medium depending on issuer and duration. Typical return: Generally moderate and more stable than equities (qualitative). Liquidity: Varies; government bonds are often liquid, some corporate bonds less so. Risk-preference context: May suit conservative to moderate risk preferences.")
+        # ETFs
+        insights.append("- ETFs — Risk level: Varies (low to high depending on underlying assets). Typical return: Varies with market exposure; can track broad indices for diversified exposure (qualitative). Liquidity: Generally high for widely traded ETFs. Risk-preference context: Used across a range of risk preferences for diversified market exposure.")
+        # Stocks
+        insights.append("- Stocks — Risk level: Medium to High. Typical return: Potentially higher over long horizons but more variable (qualitative). Liquidity: Often high for publicly traded stocks, though individual liquidity can vary. Risk-preference context: More aligned with medium to high risk preferences that accept volatility for potential growth.")
+
+        # If user provided a risk preference, adjust explanation tone only
+        rp = (budget.risk_preference or "").lower() if budget.risk_preference else None
+        if rp in ("low", "medium", "high"):
+            tone_map = {
+                "low": "Tone: conservative — descriptions emphasize capital preservation and lower volatility.",
+                "medium": "Tone: balanced — descriptions emphasize trade-offs between growth and stability.",
+                "high": "Tone: growth-oriented — descriptions acknowledge higher volatility and potential for larger swings."
+            }
+            insights.append(tone_map.get(rp, "Tone: neutral."))
+
+        # General note on how risk tolerance affects trade-offs (educational)
+        insights.append("Context: Risk tolerance generally influences the trade-off between potential return and volatility; higher tolerance typically accepts more variability for higher long-term growth potential, while lower tolerance typically prioritizes stability and capital preservation.")
+
+        # Reliability / input checks (observational)
+        problems: List[str] = []
+        if budget.monthly_income <= 0:
+            problems.append("monthly income is non-positive")
+        if any(exp['amount'] < 0 for exp in categories):
+            problems.append("one or more expense amounts are negative")
+        if total_expenses < 0:
+            problems.append("total expenses are negative")
+        if problems:
+            insights.append(f"Input observation: The provided data contains unusual values ({'; '.join(problems)}). Consider reviewing the inputs for completeness and accuracy.")
+
+        # Educational disclaimer (required)
+        insights.append("This information is for educational purposes only and does not constitute financial advice.")
 
         return insights

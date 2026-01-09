@@ -407,14 +407,45 @@ function renderBudgetResults(analysis) {
   $("budget-available").textContent = fmtCurrency(analysis.available_for_savings);
   $("budget-savings-rate").textContent = fmtPct(analysis.savings_rate / 100);
   
-  // Render insights
+  // Render insights (shortened, with bold titles)
   const insightsList = $("budget-insights-list");
   insightsList.innerHTML = "";
-  (analysis.insights || []).forEach(insight => {
+  const rawInsights = (analysis.insights || []);
+  const maxInsights = 6;
+  rawInsights.slice(0, maxInsights).forEach(insight => {
     const li = document.createElement("li");
-    li.textContent = insight;
+
+    // Split into title and body using first ':' if present
+    let title = "", body = "";
+    const idx = insight.indexOf(":");
+    if (idx !== -1) {
+      title = insight.slice(0, idx).trim();
+      body = insight.slice(idx + 1).trim();
+    } else {
+      const parts = insight.split(/\s+/);
+      title = parts.slice(0, 6).join(" ");
+      body = parts.slice(6).join(" ");
+    }
+
+    const strong = document.createElement("strong");
+    strong.textContent = title + (title.endsWith(":") ? "" : ":");
+    li.appendChild(strong);
+
+    if (body) {
+      const span = document.createElement("span");
+      const maxLen = 140;
+      span.textContent = " " + (body.length > maxLen ? body.slice(0, maxLen - 3) + "..." : body);
+      li.appendChild(span);
+    }
+
     insightsList.appendChild(li);
   });
+  if (rawInsights.length > maxInsights) {
+    const more = document.createElement("li");
+    more.className = "muted";
+    more.textContent = `...and ${rawInsights.length - maxInsights} more insights.`;
+    insightsList.appendChild(more);
+  }
   
   // Render expense categories
   const categoriesContainer = $("budget-categories-list");
