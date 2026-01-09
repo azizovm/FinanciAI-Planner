@@ -103,4 +103,160 @@ class FinancialSummaryRecord(Base):
     # Relationship
     user = relationship("User", back_populates="financial_summaries")
 
-#TODO: Add other models (Budgets, investments... etc) after merge
+
+# Squad 2: Budgeting & Expense Analysis Models
+class Expense(Base):
+    __tablename__ = "expenses"
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    amount = Column(Float, nullable=False)
+    category = Column(String, nullable=False)
+    description = Column(String, nullable=False)
+    date = Column(DateTime, default=get_utc_now())
+    payment_method = Column(String, nullable=True)
+    currency = Column(String, default="USD")
+    is_recurring = Column(Boolean, default=False)
+    frequency = Column(String, nullable=True)
+    merchant = Column(String, nullable=True)
+    location = Column(String, nullable=True)
+    notes = Column(String, nullable=True)
+    tags = Column(JSON, nullable=True)
+    receipt_url = Column(String, nullable=True)
+    is_essential = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=get_utc_now())
+    updated_at = Column(DateTime, default=get_utc_now())
+    user = relationship("User")
+
+
+class Budget(Base):
+    __tablename__ = "budgets"
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    category = Column(String, nullable=False)
+    allocated_amount = Column(Float, nullable=False)
+    spent_amount = Column(Float, default=0.0)
+    period = Column(String, nullable=False)
+    start_date = Column(DateTime, default=get_utc_now())
+    end_date = Column(DateTime, nullable=False)
+    currency = Column(String, default="USD")
+    status = Column(String, default="active")
+    is_flexible = Column(Boolean, default=False)
+    rollover_unused = Column(Boolean, default=False)
+    alert_threshold = Column(Float, default=80.0)
+    notes = Column(String, nullable=True)
+    created_at = Column(DateTime, default=get_utc_now())
+    updated_at = Column(DateTime, default=get_utc_now())
+    user = relationship("User")
+
+
+class Alert(Base):
+    __tablename__ = "alerts"
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    alert_type = Column(String, nullable=False)
+    title = Column(String, nullable=False)
+    message = Column(String, nullable=False)
+    priority = Column(String, default="medium")
+    status = Column(String, default="active")
+    related_entity_type = Column(String, nullable=True)
+    related_entity_id = Column(Integer, nullable=True)
+    action_url = Column(String, nullable=True)
+    action_text = Column(String, nullable=True)
+    amount = Column(Float, nullable=True)
+    currency = Column(String, nullable=True)
+    threshold_value = Column(Float, nullable=True)
+    triggered_at = Column(DateTime, default=get_utc_now())
+    expires_at = Column(DateTime, nullable=True)
+    read_at = Column(DateTime, nullable=True)
+    dismissed_at = Column(DateTime, nullable=True)
+    user = relationship("User")
+
+
+class BillReminder(Base):
+    __tablename__ = "bill_reminders"
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    bill_name = Column(String, nullable=False)
+    amount = Column(Float, nullable=False)
+    currency = Column(String, default="USD")
+    due_date = Column(DateTime, nullable=False)
+    category = Column(String, nullable=True)
+    is_recurring = Column(Boolean, default=True)
+    frequency = Column(String, nullable=True)
+    is_paid = Column(Boolean, default=False)
+    paid_date = Column(DateTime, nullable=True)
+    reminder_days_before = Column(Integer, default=3)
+    auto_pay_enabled = Column(Boolean, default=False)
+    notes = Column(String, nullable=True)
+    created_at = Column(DateTime, default=get_utc_now())
+    updated_at = Column(DateTime, default=get_utc_now())
+    user = relationship("User")
+
+
+class LocationData(Base):
+    __tablename__ = "location_data"
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    country = Column(String, nullable=False)
+    country_code = Column(String, nullable=False)
+    city = Column(String, nullable=False)
+    state_province = Column(String, nullable=True)
+    postal_code = Column(String, nullable=True)
+    currency = Column(String, default="USD")
+    timezone = Column(String, nullable=True)
+    is_current = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=get_utc_now())
+    updated_at = Column(DateTime, default=get_utc_now())
+    user = relationship("User")
+
+
+class CostOfLivingIndex(Base):
+    __tablename__ = "cost_of_living_indices"
+    id = Column(Integer, primary_key=True, index=True)
+    location_id = Column(Integer, ForeignKey("location_data.id"), nullable=True)
+    country = Column(String, nullable=False)
+    city = Column(String, nullable=False)
+    category = Column(String, nullable=False)
+    index_value = Column(Float, nullable=False)
+    average_cost = Column(Float, nullable=True)
+    currency = Column(String, default="USD")
+    year = Column(Integer, nullable=False)
+    month = Column(Integer, nullable=True)
+    source = Column(String, nullable=True)
+    last_updated = Column(DateTime, default=get_utc_now())
+
+
+class LocationPriceData(Base):
+    __tablename__ = "location_price_data"
+    id = Column(Integer, primary_key=True, index=True)
+    country = Column(String, nullable=False)
+    city = Column(String, nullable=False)
+    item_name = Column(String, nullable=False)
+    category = Column(String, nullable=False)
+    price = Column(Float, nullable=False)
+    currency = Column(String, default="USD")
+    unit = Column(String, nullable=True)
+    min_price = Column(Float, nullable=True)
+    max_price = Column(Float, nullable=True)
+    year = Column(Integer, nullable=False)
+    month = Column(Integer, nullable=True)
+    source = Column(String, nullable=True)
+    last_updated = Column(DateTime, default=get_utc_now())
+
+
+class FinancialTip(Base):
+    __tablename__ = "financial_tips"
+    id = Column(Integer, primary_key=True, index=True)
+    title = Column(String, nullable=False)
+    content = Column(String, nullable=False)
+    category = Column(String, nullable=False)
+    difficulty_level = Column(String, default="beginner")
+    estimated_reading_time_minutes = Column(Integer, nullable=True)
+    tags = Column(JSON, nullable=True)
+    is_personalized = Column(Boolean, default=False)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    source = Column(String, nullable=True)
+    created_at = Column(DateTime, default=get_utc_now())
+    user = relationship("User", foreign_keys=[user_id])
+
+#TODO: Add other models (investments... etc) after merge

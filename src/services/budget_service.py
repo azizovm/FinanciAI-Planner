@@ -1,0 +1,552 @@
+"""
+Budget Recommendation Service
+Squad 2: Budgeting & Expense Analysis
+
+This service provides:
+- AI-powered budget recommendations
+- Location-based budget adjustments
+- Budget performance tracking
+- Dynamic budget updates
+"""
+
+from typing import Dict, List, Optional, Any
+from datetime import datetime, timedelta
+from sqlalchemy.orm import Session
+from sqlalchemy import and_, func
+import json
+
+from src.db.models import Budget, Expense, User, UserProfile, LocationData, CostOfLivingIndex, Goal
+from src.prompts.budget_prompts import BudgetPrompts
+from src.services.llm_interface import LLMInterface
+from src.security.anonymizer import anonymizer_service
+
+
+class BudgetService:
+    """Service for generating and managing budget recommendations"""
+    
+    def __init__(self):
+        self.llm = LLMInterface()
+        self.anonymizer = anonymizer_service
+        self.prompts = BudgetPrompts()
+        
+        # Default budget categories
+        self.default_categories = [
+            "housing", "groceries", "transportation", "utilities",
+            "healthcare", "entertainment", "dining", "savings",
+            "debt_payment", "other"
+        ]
+    
+    async def generate_budget_recommendations(
+        self,
+        db: Session,
+        user_id: int,
+        period: str = "monthly",
+        use_ai: bool = True
+    ) -> List[Dict[str, Any]]:
+        """
+        Generate personalized budget recommendations using AI and location data
+        
+        Args:
+            db: Database session
+            user_id: User identifier
+            period: Budget period (monthly, weekly, etc.)
+            use_ai: Whether to use AI for recommendations
+            
+        Returns:
+            List of budget recommendations
+        """
+        # Get user data
+        user = db.query(User).filter(User.id == user_id).first()
+        if not user or not user.profile:
+            return []
+        
+        profile = user.profile
+        
+        # Get user's location
+        location = db.query(LocationData).filter(
+            and_(
+                LocationData.user_id == user_id,
+                LocationData.is_current == True
+            )
+        ).first()
+        
+        # Get cost of living data
+        col_indices = {}
+        if location:
+            col_data = db.query(CostOfLivingIndex).filter(
+                and_(
+                    CostOfLivingIndex.city == location.city,
+                    CostOfLivingIndex.country == location.country
+                )
+            ).all()
+            
+            for col in col_data:
+                col_indices[col.category] = col.index_value
+        
+        # Get historical spending
+        end_date = datetime.utcnow()
+        start_date = end_date - timedelta(days=90)  # Last 3 months
+        
+        current_spending = self._get_average_spending_by_category(
+            db, user_id, start_date, end_date
+        )
+        
+        # Get income (TODO: fetch from Income model)
+        monthly_income = 5000.0  # Default
+        
+        # Get goals
+        goals = db.query(Goal).filter(Goal.user_id == user_id).all()
+        goals_data = [
+            {
+                "title": g.title,
+                "target_amount": g.target_amount,
+                "target_date": g.target_date.strftime("%Y-%m-%d") if g.target_date else None
+            }
+            for g in goals
+        ]
+        
+        if use_ai:
+            # Use AI to generate recommendations
+            recommendations = await self._generate_ai_recommendations(
+                income=monthly_income,
+                city=location.city if location else "Unknown",
+                country=location.country if location else "Unknown",
+                col_index=col_indices.get("overall", 100.0),
+                household_size=profile.household_size,
+                goals=goals_data,
+                current_spending=current_spending
+            )
+        else:
+            # Use rule-based recommendations
+            recommendations = self._generate_rule_based_recommendations(
+                monthly_income,
+                current_spending,
+                col_indices,
+                profile.household_size
+            )
+        
+        return recommendations
+    
+    async def _generate_ai_recommendations(
+        self,
+        income: float,
+        city: str,
+        country: str,
+        col_index: float,
+        household_size: int,
+        goals: List[Dict],
+        current_spending: Dict[str, float]
+    ) -> List[Dict[str, Any]]:
+        """Use AI to generate budget recommendations"""
+        
+        # Create prompt
+        prompt = self.prompts.budget_recommendation(
+            income=income,
+            city=city,
+            country=country,
+            col_index=col_index,
+            household_size=household_size,
+            goals=goals,
+            current_spending=current_spending
+        )
+        
+        # Anonymize and call LLM
+        anonymized_prompt = self.anonymizer.mask_pii(prompt)
+        llm_response = await self.llm._call_openai_mock(anonymized_prompt)
+        
+        # Parse response
+        try:
+            response_data = json.loads(llm_response)
+            budget_allocation = response_data.get("budget_allocation", {})
+            
+            recommendations = []
+            for category, details in budget_allocation.items():
+                recommendations.append({
+                    "category": category,
+                    "recommended_amount": details.get("amount", 0),
+                    "current_amount": current_spending.get(category, 0),
+                    "confidence_score": 0.85,  # Default
+                    "reasoning": details.get("reasoning", ""),
+                    "based_on_factors": ["income", "location", "household_size", "current_spending"],
+                    "period": "monthly"
+                })
+            
+            return recommendations
+            
+        except json.JSONDecodeError:
+            # Fallback to rule-based if AI fails
+            return self._generate_rule_based_recommendations(
+                income, current_spending, {}, household_size
+            )
+    
+    def _generate_rule_based_recommendations(
+        self,
+        income: float,
+        current_spending: Dict[str, float],
+        col_indices: Dict[str, float],
+        household_size: int
+    ) -> List[Dict[str, Any]]:
+        """
+        Generate budget recommendations using the 50/30/20 rule and adjustments
+        
+        50% - Needs (housing, utilities, groceries, transportation, healthcare)
+        30% - Wants (entertainment, dining, shopping)
+        20% - Savings and debt
+        """
+        recommendations = []
+        
+        # Base allocations (as percentages of income)
+        base_allocations = {
+            "housing": 0.30,  # 30% for housing
+            "groceries": 0.10,  # 10% for groceries
+            "transportation": 0.10,  # 10% for transport
+            "utilities": 0.05,  # 5% for utilities
+            "healthcare": 0.05,  # 5% for healthcare
+            "entertainment": 0.08,  # 8% for entertainment
+            "dining": 0.07,  # 7% for dining out
+            "savings": 0.20,  # 20% for savings
+            "debt_payment": 0.05,  # 5% for debt
+            "other": 0.00  # Flexible
+        }
+        
+        for category, percentage in base_allocations.items():
+            base_amount = income * percentage
+            
+            # Adjust for cost of living
+            col_factor = col_indices.get(category, 100.0) / 100.0
+            adjusted_amount = base_amount * col_factor
+            
+            # Adjust for household size (mainly affects groceries, utilities)
+            if category in ["groceries", "utilities"]:
+                household_factor = 1.0 + (household_size - 1) * 0.2
+                adjusted_amount *= household_factor
+            
+            current = current_spending.get(category, 0)
+            
+            recommendations.append({
+                "category": category,
+                "recommended_amount": round(adjusted_amount, 2),
+                "current_amount": round(current, 2),
+                "confidence_score": 0.75,
+                "reasoning": f"Based on {int(percentage * 100)}% allocation rule, adjusted for location and household size",
+                "based_on_factors": ["income", "50/30/20_rule", "location", "household_size"],
+                "period": "monthly"
+            })
+        
+        return recommendations
+    
+    def adjust_for_location(
+        self,
+        db: Session,
+        base_budget: Dict[str, float],
+        from_city: str,
+        from_country: str,
+        to_city: str,
+        to_country: str
+    ) -> Dict[str, Any]:
+        """
+        Adjust budget when user relocates to a new city
+        
+        Args:
+            db: Database session
+            base_budget: Current budget by category
+            from_city: Previous city
+            from_country: Previous country
+            to_city: New city
+            to_country: New country
+            
+        Returns:
+            Adjusted budget and explanation
+        """
+        # Get cost of living indices for both cities
+        from_col = self._get_col_indices(db, from_city, from_country)
+        to_col = self._get_col_indices(db, to_city, to_country)
+        
+        adjusted_budget = {}
+        adjustments = {}
+        
+        for category, amount in base_budget.items():
+            from_index = from_col.get(category, 100.0)
+            to_index = to_col.get(category, 100.0)
+            
+            # Calculate adjustment ratio
+            ratio = to_index / from_index if from_index > 0 else 1.0
+            
+            adjusted_amount = amount * ratio
+            adjusted_budget[category] = round(adjusted_amount, 2)
+            
+            adjustments[category] = {
+                "old_amount": round(amount, 2),
+                "new_amount": round(adjusted_amount, 2),
+                "change_percentage": round((ratio - 1) * 100, 1),
+                "reasoning": f"{category.capitalize()} costs are {ratio:.1%} in {to_city} compared to {from_city}"
+            }
+        
+        total_change = sum(adjusted_budget.values()) - sum(base_budget.values())
+        
+        return {
+            "adjusted_budget": adjusted_budget,
+            "adjustments": adjustments,
+            "total_change": {
+                "amount": round(total_change, 2),
+                "percentage": round(total_change / sum(base_budget.values()) * 100, 1) if sum(base_budget.values()) > 0 else 0
+            },
+            "summary": f"Budget adjusted for relocation from {from_city} to {to_city}"
+        }
+    
+    def calculate_optimal_allocation(
+        self,
+        income: float,
+        fixed_expenses: float,
+        goals: List[Dict[str, Any]],
+        risk_tolerance: str = "moderate"
+    ) -> Dict[str, Any]:
+        """
+        Calculate optimal budget allocation considering goals and fixed expenses
+        
+        Args:
+            income: Monthly income
+            fixed_expenses: Fixed monthly expenses (rent, utilities, etc.)
+            goals: Financial goals with target amounts and dates
+            risk_tolerance: User's risk tolerance
+            
+        Returns:
+            Optimal allocation strategy
+        """
+        discretionary_income = income - fixed_expenses
+        
+        # Calculate required monthly savings for goals
+        total_goal_savings = 0
+        for goal in goals:
+            target = goal.get("target_amount", 0)
+            target_date = goal.get("target_date")
+            
+            if target_date:
+                try:
+                    target_dt = datetime.fromisoformat(target_date.replace("Z", "+00:00"))
+                    months_remaining = max(1, (target_dt - datetime.utcnow()).days / 30)
+                    monthly_needed = target / months_remaining
+                    total_goal_savings += monthly_needed
+                except:
+                    pass
+        
+        # Allocate discretionary income
+        if discretionary_income <= 0:
+            return {
+                "error": "Income is insufficient to cover fixed expenses",
+                "recommendation": "Consider reducing fixed expenses or increasing income"
+            }
+        
+        # Allocations based on risk tolerance
+        allocation_strategies = {
+            "conservative": {"savings": 0.40, "needs": 0.35, "wants": 0.25},
+            "moderate": {"savings": 0.30, "needs": 0.40, "wants": 0.30},
+            "aggressive": {"savings": 0.50, "needs": 0.30, "wants": 0.20}
+        }
+        
+        strategy = allocation_strategies.get(risk_tolerance, allocation_strategies["moderate"])
+        
+        return {
+            "monthly_income": round(income, 2),
+            "fixed_expenses": round(fixed_expenses, 2),
+            "discretionary_income": round(discretionary_income, 2),
+            "recommended_savings": round(discretionary_income * strategy["savings"], 2),
+            "goal_savings_needed": round(total_goal_savings, 2),
+            "available_for_wants": round(discretionary_income * strategy["wants"], 2),
+            "strategy": risk_tolerance,
+            "meets_goals": discretionary_income * strategy["savings"] >= total_goal_savings,
+            "shortfall": round(max(0, total_goal_savings - discretionary_income * strategy["savings"]), 2)
+        }
+    
+    def update_budget_with_actual(
+        self,
+        db: Session,
+        budget_id: int
+    ) -> Dict[str, Any]:
+        """
+        Update budget's spent amount based on actual expenses
+        
+        Args:
+            db: Database session
+            budget_id: Budget identifier
+            
+        Returns:
+            Updated budget status
+        """
+        budget = db.query(Budget).filter(Budget.id == budget_id).first()
+        if not budget:
+            return {"error": "Budget not found"}
+        
+        # Calculate actual spending
+        actual_spent = db.query(func.sum(Expense.amount)).filter(
+            and_(
+                Expense.user_id == budget.user_id,
+                Expense.category == budget.category,
+                Expense.date >= budget.start_date,
+                Expense.date <= budget.end_date
+            )
+        ).scalar() or 0.0
+        
+        # Update budget
+        budget.spent_amount = actual_spent
+        
+        # Update status
+        if actual_spent > budget.allocated_amount:
+            budget.status = "exceeded"
+        elif actual_spent >= budget.allocated_amount * (budget.alert_threshold / 100):
+            budget.status = "warning"
+        else:
+            budget.status = "active"
+        
+        db.commit()
+        
+        return {
+            "budget_id": budget.id,
+            "category": budget.category,
+            "allocated": round(budget.allocated_amount, 2),
+            "spent": round(actual_spent, 2),
+            "remaining": round(budget.allocated_amount - actual_spent, 2),
+            "utilization": round(actual_spent / budget.allocated_amount * 100, 1) if budget.allocated_amount > 0 else 0,
+            "status": budget.status
+        }
+    
+    def get_budget_performance(
+        self,
+        db: Session,
+        user_id: int,
+        period_months: int = 3
+    ) -> Dict[str, Any]:
+        """
+        Get comprehensive budget performance analytics
+        
+        Args:
+            db: Database session
+            user_id: User identifier
+            period_months: Number of months to analyze
+            
+        Returns:
+            Budget performance metrics
+        """
+        end_date = datetime.utcnow()
+        start_date = end_date - timedelta(days=period_months * 30)
+        
+        # Get budgets in period
+        budgets = db.query(Budget).filter(
+            and_(
+                Budget.user_id == user_id,
+                Budget.start_date >= start_date
+            )
+        ).all()
+        
+        if not budgets:
+            return {"message": "No budgets found for this period"}
+        
+        total_budgets = len(budgets)
+        on_track = sum(1 for b in budgets if b.status == "active")
+        exceeded = sum(1 for b in budgets if b.status == "exceeded")
+        warning = sum(1 for b in budgets if b.status in ["warning", "exceeded"])
+        
+        # Calculate average utilization
+        utilizations = []
+        for budget in budgets:
+            if budget.allocated_amount > 0:
+                util = (budget.spent_amount / budget.allocated_amount) * 100
+                utilizations.append(util)
+        
+        avg_utilization = sum(utilizations) / len(utilizations) if utilizations else 0
+        
+        # Best and worst performing categories
+        category_performance = {}
+        for budget in budgets:
+            cat = budget.category
+            util = (budget.spent_amount / budget.allocated_amount * 100) if budget.allocated_amount > 0 else 0
+            
+            if cat not in category_performance or util < category_performance[cat]:
+                category_performance[cat] = util
+        
+        best_categories = sorted(category_performance.items(), key=lambda x: x[1])[:3]
+        worst_categories = sorted(category_performance.items(), key=lambda x: x[1], reverse=True)[:3]
+        
+        return {
+            "period": f"Last {period_months} months",
+            "total_budgets": total_budgets,
+            "on_track": on_track,
+            "warning": warning,
+            "exceeded": exceeded,
+            "average_utilization": round(avg_utilization, 1),
+            "best_performing_categories": [
+                {"category": cat, "utilization": round(util, 1)}
+                for cat, util in best_categories
+            ],
+            "worst_performing_categories": [
+                {"category": cat, "utilization": round(util, 1)}
+                for cat, util in worst_categories
+            ],
+            "overall_grade": self._calculate_grade(avg_utilization, exceeded, total_budgets)
+        }
+    
+    def _get_average_spending_by_category(
+        self,
+        db: Session,
+        user_id: int,
+        start_date: datetime,
+        end_date: datetime
+    ) -> Dict[str, float]:
+        """Calculate average monthly spending by category"""
+        expenses = db.query(Expense).filter(
+            and_(
+                Expense.user_id == user_id,
+                Expense.date >= start_date,
+                Expense.date <= end_date
+            )
+        ).all()
+        
+        category_totals = {}
+        for expense in expenses:
+            cat = expense.category
+            if cat not in category_totals:
+                category_totals[cat] = 0
+            category_totals[cat] += expense.amount
+        
+        # Average over the number of months
+        months = max(1, (end_date - start_date).days / 30)
+        
+        return {
+            cat: round(total / months, 2)
+            for cat, total in category_totals.items()
+        }
+    
+    def _get_col_indices(
+        self,
+        db: Session,
+        city: str,
+        country: str
+    ) -> Dict[str, float]:
+        """Get cost of living indices for a city"""
+        col_data = db.query(CostOfLivingIndex).filter(
+            and_(
+                CostOfLivingIndex.city == city,
+                CostOfLivingIndex.country == country
+            )
+        ).all()
+        
+        return {col.category: col.index_value for col in col_data}
+    
+    def _calculate_grade(self, avg_utilization: float, exceeded: int, total: int) -> str:
+        """Calculate overall budget performance grade"""
+        exceeded_rate = (exceeded / total * 100) if total > 0 else 0
+        
+        if avg_utilization <= 80 and exceeded_rate == 0:
+            return "A"
+        elif avg_utilization <= 90 and exceeded_rate <= 10:
+            return "B"
+        elif avg_utilization <= 100 and exceeded_rate <= 25:
+            return "C"
+        elif exceeded_rate <= 50:
+            return "D"
+        else:
+            return "F"
+
+
+# Singleton instance
+budget_service = BudgetService()
