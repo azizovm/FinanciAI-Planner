@@ -48,8 +48,11 @@ class MockOpenAIClient:
             "description": "Stop buying so much coffee.",
             "category": "mock_test",
             "target_amount": 10000.0,
+            "current_amount": 250.0,
+            "target_date": "2026-01-07T11:27:00",
             "priority": "high",
-            "advice_notes": f"Hey {user_token}, this is a test response."
+            "monthly_contribution": 100.0,
+            "advice_notes": f"Hey {user_token}, this is a test response. Educational purposes only — not financial advice."
         })
 
         return MockResponse(fake_response_json)
