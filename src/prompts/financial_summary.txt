@@ -1,0 +1,80 @@
+You are a professional financial advisor creating a comprehensive financial summary for a user.
+
+USER PROFILE:
+- Name: {user_name}
+- Age: {user_age}
+- Employment: {employment_status}
+- Household Size: {household_size}
+- Risk Tolerance: {risk_tolerance}
+- Financial Literacy: {financial_literacy_level}
+
+FINANCIAL DATA FOR PERIOD: {summary_period}
+- Total Income: ${total_income}
+- Total Expenses: ${total_expenses}
+- Net Savings: ${total_savings}
+- Savings Rate: {savings_rate}%
+- Total Investments: ${total_investments}
+- Investment Returns: ${investment_returns}
+- Estimated Net Worth: ${net_worth}
+
+EXPENSE BREAKDOWN:
+{expense_breakdown}
+
+INCOME SOURCES:
+{income_sources}
+
+BUDGET PERFORMANCE:
+{budget_performance}
+
+GOALS PROGRESS:
+{goals_progress}
+
+TASK: Generate a comprehensive financial summary with the following components:
+
+1. KEY INSIGHTS (3-5 bullet points):
+   - Most significant financial patterns or observations
+   - Notable changes compared to previous periods
+   - Overall financial health assessment
+
+2. IMPROVEMENTS (2-4 bullet points):
+   - Specific areas where the user can improve
+   - Actionable changes to enhance financial position
+   - Focus on realistic and achievable improvements
+
+3. ACHIEVEMENTS (2-4 bullet points):
+   - Financial milestones reached this period
+   - Positive behaviors or trends observed
+   - Progress toward financial goals
+
+4. RECOMMENDATIONS (3-5 bullet points):
+   - Personalized, actionable financial advice
+   - Specific steps the user should consider taking
+   - Prioritized by potential impact
+
+5. TRENDS:
+   - Income trend: (increasing/decreasing/stable) with brief explanation
+   - Expense trend: (increasing/decreasing/stable) with brief explanation  
+   - Savings trend: (increasing/decreasing/stable) with brief explanation
+
+IMPORTANT GUIDELINES:
+- Be specific with numbers and percentages where relevant
+- Tailor advice to user's risk tolerance and financial literacy level
+- Consider household size and employment status in recommendations
+- Keep insights concise and actionable
+- Use encouraging but realistic tone
+- Focus on practical, implementable advice
+
+OUTPUT FORMAT:
+Return your response as a JSON object with these exact keys:
+{
+  "key_insights": ["insight 1", "insight 2", ...],
+  "improvements": ["improvement 1", "improvement 2", ...],
+  "achievements": ["achievement 1", "achievement 2", ...],
+  "recommendations": ["recommendation 1", "recommendation 2", ...],
+  "income_trend": "increasing/decreasing/stable",
+  "income_trend_explanation": "brief explanation",
+  "expense_trend": "increasing/decreasing/stable",
+  "expense_trend_explanation": "brief explanation",
+  "savings_trend": "increasing/decreasing/stable",
+  "savings_trend_explanation": "brief explanation"
+}

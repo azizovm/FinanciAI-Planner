@@ -38,6 +38,8 @@ uvicorn==0.38.0
 uvloop==0.22.1; sys_platform != 'win32'
 watchfiles==1.1.1
 websockets==15.0.1
+
+# Project-specific dependencies
 cryptography==45.0.3
 python-jose==3.5.0
 passlib==1.7.4
@@ -45,3 +47,10 @@ bcrypt==3.2.0 #required an older version to work well with passlib
 spacy==3.8.11
 sqlalchemy==2.0.45
 zxcvbn==4.5.0
+
+# Added from src/requirements.txt
+numpy
+pandas
+yfinance
+pytest
+openai
