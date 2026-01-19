@@ -296,9 +296,14 @@ function buildRequest() {
 }
 
 async function postJson(url, payload) {
+  const token = localStorage.getItem('access_token');
+  const headers = { "Content-Type": "application/json" };
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
   const res = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: headers,
     body: JSON.stringify(payload),
   });
   const text = await res.text();
@@ -478,7 +483,14 @@ function computeEndDate(period, startDateStr) {
 }
 
 async function fetchBudgets() {
-  const res = await fetch(`/api/budgets/user/${uiUserId}`);
+  const token = localStorage.getItem('access_token');
+  const headers = {};
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+  const res = await fetch(`/api/budgets/user/${uiUserId}`, {
+    headers: headers
+  });
   if (!res.ok) {
     throw new Error(`Failed to load budgets (${res.status})`);
   }

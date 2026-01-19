@@ -2,16 +2,19 @@ import sys
 import os
 from pathlib import Path
 
-from fastapi import FastAPI
+import traceback
+
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import HTMLResponse
+from fastapi.responses import JSONResponse
 
 from src.api.routes import api_router
 from src.api.routes import auth_routes, financial_routes
 from src.api.routes.budget import router as budget_ai_router
 from src.api.routes.investments import router as investments_router
-from src.ui.routes import router as ui_router
-from services.llm_interface import LLMInterface
+from src.services.llm_interface import LLMInterface
 from openai import OpenAI
 
 api_key = os.getenv("OPENAI_API_KEY") or "sk-dummy-key-for-testing"
@@ -24,6 +27,18 @@ if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 
 app = FastAPI(title="FinAI planner", version="0.1")
+
+if os.getenv("DEBUG_ERRORS", "0") == "1":
+    @app.exception_handler(Exception)
+    async def _unhandled_exception_handler(request: Request, exc: Exception):
+        return JSONResponse(
+            status_code=500,
+            content={
+                "detail": str(exc),
+                "type": exc.__class__.__name__,
+                "traceback": "".join(traceback.format_exception(type(exc), exc, exc.__traceback__)),
+            },
+        )
 
 app.add_middleware(
     CORSMiddleware,
@@ -41,8 +56,27 @@ if STATIC_DIR.exists():
 else:
     print(f"Warning: Static directory not found at {STATIC_DIR}")
 
-# UI routes (serves index.html at "/")
-app.include_router(ui_router)
+# UI pages
+TEMPLATES_DIR = BASE_DIR / "ui" / "templates"
+
+def _read_template(name: str) -> str:
+    return (TEMPLATES_DIR / name).read_text(encoding="utf-8")
+
+@app.get("/", response_class=HTMLResponse)
+def welcome_page():
+    return _read_template("welcome.html")
+
+@app.get("/login", response_class=HTMLResponse)
+def login_page():
+    return _read_template("login.html")
+
+@app.get("/signup", response_class=HTMLResponse)
+def signup_page():
+    return _read_template("signup.html")
+
+@app.get("/dashboard", response_class=HTMLResponse)
+def dashboard_page():
+    return _read_template("index.html")
 
 # Public health check for monitors and tests
 @app.get("/health")
@@ -63,4 +97,5 @@ app.include_router(budget_ai_router, prefix="/api")
 if __name__ == "__main__":
     import uvicorn
     # This keeps the server running!
-    uvicorn.run("src.main:app", host="127.0.0.1", port=8000, reload=True)
+    port = int(os.getenv("PORT", "8001"))
+    uvicorn.run("src.main:app", host="127.0.0.1", port=port, reload=True)

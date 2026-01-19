@@ -7,6 +7,10 @@ from dotenv import load_dotenv
 
 load_dotenv()
 SECRET_KEY = os.getenv("SECRET_KEY")
+if not SECRET_KEY:
+    # Demo/dev fallback so login works without extra env setup.
+    # For production you MUST set SECRET_KEY to a strong random value.
+    SECRET_KEY = "dev-secret-key-change-me"
 ALGORITHM = "HS256"
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 

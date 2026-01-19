@@ -9,13 +9,16 @@
 <body>
   <header class="header">
     <div class="header-content">
-      <div class="logo">
-        <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <rect width="32" height="32" rx="6" fill="#10B981"/>
-          <path d="M16 8L20 14H18V22H14V14H12L16 8Z" fill="white"/>
-          <circle cx="24" cy="24" r="3" fill="#3B82F6"/>
-        </svg>
-        <h1>FinAI Planner</h1>
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <div class="logo">
+          <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect width="32" height="32" rx="6" fill="#10B981"/>
+            <path d="M16 8L20 14H18V22H14V14H12L16 8Z" fill="white"/>
+            <circle cx="24" cy="24" r="3" fill="#3B82F6"/>
+          </svg>
+          <h1>FinAI Planner</h1>
+        </div>
+        <button id="logout-btn" class="btn-logout">Logout</button>
       </div>
       <p class="tagline">Generative AI-Powered Personal Finance Assistant</p>
     </div>
@@ -326,6 +329,26 @@
     <small>Tip: The first compare may take a few seconds because it downloads market data.</small>
   </footer>
 
+  <script>
+    // Check if user is authenticated
+    function checkAuthentication() {
+      const token = localStorage.getItem('access_token');
+      if (!token) {
+        window.location.href = '/login';
+      }
+    }
+
+    // Logout functionality
+    document.getElementById('logout-btn').addEventListener('click', () => {
+      localStorage.removeItem('access_token');
+      localStorage.removeItem('user_id');
+      localStorage.removeItem('user_name');
+      window.location.href = '/login';
+    });
+
+    // Check auth on page load
+    checkAuthentication();
+  </script>
   <script src="/static/app.js"></script>
 </body>
 </html>
