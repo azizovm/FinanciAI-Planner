@@ -3,12 +3,31 @@ import logging
 from typing import Dict, Any
 from src.security.anonymizer import AnonymizerService
 import re
+import google.generativeai as genai
+from dotenv import load_dotenv
+import os
 
 logger = logging.getLogger(__name__)
+load_dotenv()
 
 class LLMInterface:
-    def __init__(self, openai_client):
-        self.client = openai_client
+    def __init__(self, client=None):
+        self.client = client  # Keep your Mock client available
+        self.api_key = os.getenv("GEMINI_API_KEY")
+        self.use_gemini = False
+
+        # Try to connect to Gemini
+        if self.api_key:
+            try:
+                genai.configure(api_key=self.api_key)
+                self.model = genai.GenerativeModel('gemini-flash-latest')
+                self.use_gemini = True
+                print("🟢 LLM Interface: Connected to Google Gemini (Real AI).")
+            except Exception as e:
+                print(f"❌ Gemini Error: {e}")
+
+        if not self.use_gemini:
+            print("⚠️ LLM Interface: Running in MOCK MODE.")
 
     def generate_system_prompt(self) -> str:
         output_schema = {
@@ -40,27 +59,53 @@ class LLMInterface:
 
     def get_structured_response(self, user_input: str, user_profile_dict: Dict[str, Any]) -> Dict[str, Any]:
 
+        # 1. Keep your Anonymizer logic!
         temp_anonymizer = AnonymizerService()
 
         try:
             anonymized_profile = temp_anonymizer.anonymize_user_profile(user_profile_dict)
             anonymized_input = temp_anonymizer.mask_pii(user_input)
+
+            # Generate the system instructions
             system_msg = self.generate_system_prompt()
-            user_msg = f"User Data Context: {json.dumps(anonymized_profile)}\n\nUser Request: {anonymized_input}"
+
+            # Prepare the user message
+            user_msg_content = f"User Data Context: {json.dumps(anonymized_profile)}\n\nUser Request: {anonymized_input}"
 
             logger.info("Sending request to LLM...")
 
-            response = self.client.chat.completions.create(
-                model="gpt-4o",
-                messages=[
-                    {"role": "system", "content": system_msg},
-                    {"role": "user", "content": user_msg}
-                ],
-                response_format={"type": "json_object"},
-                temperature=0.7
-            )
+            # ---------------------------------------------------------
+            # 🔄 THE REPLACEMENT ZONE: Gemini vs. Mock
+            # ---------------------------------------------------------
+            response_text = ""
 
-            response_text = response.choices[0].message.content
+            if self.use_gemini:
+                # === OPTION A: REAL GOOGLE GEMINI ===
+                # Gemini prefers one big string, so we combine System + User
+                full_prompt = f"{system_msg}\n\nIMPORTANT DATA:\n{user_msg_content}"
+
+                response = self.model.generate_content(
+                    full_prompt,
+                    generation_config={"response_mime_type": "application/json"}
+                )
+                response_text = response.text
+
+            else:
+                # === OPTION B: YOUR EXISTING MOCK / OPENAI CLIENT ===
+                # This uses the code you already had
+                response = self.client.chat.completions.create(
+                    model="gpt-4o",
+                    messages=[
+                        {"role": "system", "content": system_msg},
+                        {"role": "user", "content": user_msg_content}
+                    ],
+                    response_format={"type": "json_object"},
+                    temperature=0.7
+                )
+                response_text = response.choices[0].message.content
+            # ---------------------------------------------------------
+
+            # 3. Parse and Deanonymize (Keep this!)
             response_data = json.loads(response_text)
             final_data = temp_anonymizer.deanonymize_user_profile(response_data)
 
