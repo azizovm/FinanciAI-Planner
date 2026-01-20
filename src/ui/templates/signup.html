@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FinAi Planner</title>
+  <link rel="stylesheet" href="/static/styles.css?v=20260120b" />
+</head>
+<body>
+  <div class="auth-container">
+    <div class="auth-box">
+      <div class="auth-header">
+        <svg width="40" height="40" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect width="32" height="32" rx="6" fill="#10B981"/>
+          <path d="M16 8L20 14H18V22H14V14H12L16 8Z" fill="white"/>
+          <circle cx="24" cy="24" r="3" fill="#3B82F6"/>
+        </svg>
+        <h1>FinAI Planner</h1>
+        <p class="auth-tagline">Create your account</p>
+      </div>
+
+      <form id="signup-form" class="auth-form">
+        <div class="form-group">
+          <label for="full_name">Full Name</label>
+          <input 
+            type="text" 
+            id="full_name" 
+            name="full_name" 
+            placeholder="John Doe"
+            required
+            autocomplete="name"
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="email">Email Address</label>
+          <input 
+            type="email" 
+            id="email" 
+            name="email" 
+            placeholder="your@email.com"
+            required
+            autocomplete="email"
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input 
+            type="password" 
+            id="password" 
+            name="password" 
+            placeholder="••••••••"
+            required
+            autocomplete="new-password"
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="confirm_password">Confirm Password</label>
+          <input 
+            type="password" 
+            id="confirm_password" 
+            name="confirm_password" 
+            placeholder="••••••••"
+            required
+            autocomplete="new-password"
+          />
+        </div>
+
+        <button type="submit" class="btn-primary auth-btn">Create Account</button>
+      </form>
+
+      <div class="auth-divider">or</div>
+
+      <div class="auth-footer">
+        <p>Already have an account? <a href="/login">Sign in</a></p>
+      </div>
+
+      <div id="error-message" class="error-message" style="display: none;"></div>
+      <div id="success-message" class="success-message" style="display: none;"></div>
+    </div>
+  </div>
+
+  <script>
+    function extractErrorMessage(payload) {
+      if (!payload) return 'Sign up failed. Please try again.';
+      if (typeof payload === 'string') return payload;
+      if (payload.detail) {
+        if (typeof payload.detail === 'string') return payload.detail;
+        if (Array.isArray(payload.detail)) {
+          return payload.detail
+            .map((e) => e?.msg || JSON.stringify(e))
+            .join(' | ');
+        }
+        return JSON.stringify(payload.detail);
+      }
+      return JSON.stringify(payload);
+    }
+
+    const signupForm = document.getElementById('signup-form');
+    const errorMessage = document.getElementById('error-message');
+    const successMessage = document.getElementById('success-message');
+
+    signupForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      
+      const fullName = document.getElementById('full_name').value;
+      const email = document.getElementById('email').value;
+      const password = document.getElementById('password').value;
+      const confirmPassword = document.getElementById('confirm_password').value;
+
+      // Clear messages
+      errorMessage.style.display = 'none';
+      successMessage.style.display = 'none';
+
+      // Validate passwords match
+      if (password !== confirmPassword) {
+        errorMessage.textContent = 'Passwords do not match.';
+        errorMessage.style.display = 'block';
+        return;
+      }
+
+      try {
+        const response = await fetch('/auth/signup', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ 
+            full_name: fullName,
+            email, 
+            password 
+          }),
+        });
+
+        const raw = await response.text();
+        let data = null;
+        try {
+          data = raw ? JSON.parse(raw) : null;
+        } catch {
+          data = raw;
+        }
+
+        if (response.ok) {
+          successMessage.textContent = 'Account created successfully! Redirecting to login...';
+          successMessage.style.display = 'block';
+          
+          // Redirect to login after 2 seconds
+          setTimeout(() => {
+            window.location.href = '/login';
+          }, 2000);
+        } else {
+          errorMessage.textContent = extractErrorMessage(data);
+          errorMessage.style.display = 'block';
+        }
+      } catch (error) {
+        errorMessage.textContent = `Sign up error: ${error?.message || 'Unknown error'}`;
+        errorMessage.style.display = 'block';
+      }
+    });
+  </script>
+</body>
+</html>
