@@ -1,12 +1,20 @@
 import re
 import spacy
 import uuid
+import os
 from typing import Dict, Any, List, Union
 
 
 class AnonymizerService:
     def __init__(self):
-        self.nlp = spacy.load("en_core_web_sm")
+        model_name = os.getenv("SPACY_MODEL", "en_core_web_sm")
+        try:
+            self.nlp = spacy.load(model_name)
+        except OSError:
+            # Allow the app to run without the optional spaCy model installed.
+            # In this mode we still anonymize emails/phones via regex, but PERSON NER
+            # will be unavailable.
+            self.nlp = spacy.blank("en")
         self.email_pattern = r'[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}'
         self.phone_pattern = r'\b(?:\+?1[-. ]?)?\(?\d{3}\)?[-. ]?\d{3}[-. ]?\d{4}\b|\b\d{3}[-. ]?\d{4}\b'
         self.token_map: Dict[str, str] = {}
