@@ -1037,16 +1037,34 @@ function handleChatSend() {
   input.value = "";
   
   // Simple bot response (can be enhanced with actual LLM integration)
-  setTimeout(() => {
-    const responses = [
-      "I can help you analyze your investments. Try using the comparison tool below!",
-      "Based on your portfolio, I'd recommend diversifying across different asset classes.",
-      "Your current savings rate is good! Consider increasing your investment allocation for better long-term growth.",
-      "Would you like me to explain any of the investment options in more detail?"
-    ];
-    const randomResponse = responses[Math.floor(Math.random() * responses.length)];
-    addChatMessage(randomResponse, false);
-  }, 500);
+  try {
+    // Show a temporary "Thinking..." bubble (optional, but looks nice)
+    // addChatMessage("Thinking...", false);
+
+    const response = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+          message: message,
+          user_id: 1 // Sending a dummy ID for now
+      })
+    });
+
+    if (!response.ok) {
+        throw new Error("Backend error");
+    }
+
+    const data = await response.json();
+
+    // 3. Show the Real AI Response
+    // We check 'advice_notes', 'response', or just dump the data
+    const aiText = data.response || data.advice_notes || JSON.stringify(data);
+    addChatMessage(aiText, false);
+
+  } catch (err) {
+    console.error("Chat Error:", err);
+    addChatMessage("Error: I cannot reach the backend. Is the Python server running?", false);
+  }
 }
 
 // Event listeners
