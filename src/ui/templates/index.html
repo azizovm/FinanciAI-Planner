@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>{{ title }}</title>
-  <link rel="stylesheet" href="/static/styles.css" />
+  <title>FinAi Planner</title>
+  <link rel="stylesheet" href="/static/styles.css?v=20260120b" />
 </head>
 <body>
   <header class="header">
@@ -127,9 +127,24 @@
         </div>
       </div>
       <div class="budget-insights">
-        <h3>Key Insights</h3>
-        <ul id="budget-insights-list"></ul>
-        <button id="insights-toggle-btn" type="button" class="insights-toggle-btn" hidden>Show More Insights</button>
+        <div class="budget-insights-grid">
+          <div class="budget-insights-col">
+            <h3>Key Insights</h3>
+            <ul id="budget-insights-list"></ul>
+          </div>
+
+          <div class="budget-side-col">
+            <div class="budget-observations-col" id="budget-observations" hidden>
+              <h3>Observations</h3>
+              <ul id="budget-observations-list"></ul>
+            </div>
+
+            <div class="budget-investment-col" id="budget-investment-overview" hidden>
+              <h3>Investment Overview</h3>
+              <ul id="budget-investment-list"></ul>
+            </div>
+          </div>
+        </div>
       </div>
       <div class="budget-breakdown">
         <h3>Expense Breakdown</h3>
@@ -349,6 +364,6 @@
     // Check auth on page load
     checkAuthentication();
   </script>
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=20260120a"></script>
 </body>
 </html>

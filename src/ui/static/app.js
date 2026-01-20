@@ -672,28 +672,25 @@ function renderBudgetResults(analysis) {
   $("budget-available").textContent = fmtCurrency(analysis.available_for_savings);
   $("budget-savings-rate").textContent = fmtPct(analysis.savings_rate / 100);
   
-  // Render insights (show 3 initially, with expand/collapse option)
-  const insightsList = $("budget-insights-list");
-  insightsList.innerHTML = "";
+  // Render insights (Key Insights + Investment Overview)
   const rawInsights = (analysis.insights || []);
-  const initialCount = 3;
-  
-  // Store all insights for toggle functionality
-  window.__allInsights = rawInsights;
-  window.__insightsExpanded = false;
-  
-  // Render initial insights
-  renderInsights(rawInsights, initialCount);
-  
-  // Show/hide toggle button
-  const toggleBtn = $("insights-toggle-btn");
-  if (rawInsights.length > initialCount) {
-    toggleBtn.hidden = false;
-    toggleBtn.textContent = `Show More Insights (${rawInsights.length - initialCount} more)`;
-    toggleBtn.onclick = toggleInsights;
-  } else {
-    toggleBtn.hidden = true;
-  }
+  const { keyInsights, observations, investmentInsights } = splitBudgetInsights(rawInsights);
+
+  const orderedKeyInsights = sortInsightsByPrefix(keyInsights, [
+    "context",
+    "explanation",
+    "savings interpretation",
+    "trade-offs",
+  ]);
+
+  // Render all key insights (no toggle)
+  renderInsights(orderedKeyInsights, orderedKeyInsights.length);
+
+  // Render investment overview (if present)
+  renderInvestmentOverview(investmentInsights);
+
+  // Render observations (if present)
+  renderBudgetObservations(observations);
   
   // Render expense categories
   const categoriesContainer = $("budget-categories-list");
@@ -719,11 +716,139 @@ function renderBudgetResults(analysis) {
   });
 }
 
+function sortInsightsByPrefix(items, orderedPrefixes) {
+  const order = new Map((orderedPrefixes || []).map((k, i) => [String(k).toLowerCase(), i]));
+  return (items || [])
+    .map((text, idx) => {
+      const raw = String(text || "");
+      const colon = raw.indexOf(":");
+      const prefix = (colon !== -1 ? raw.slice(0, colon) : "").trim().toLowerCase();
+      const rank = order.has(prefix) ? order.get(prefix) : Number.POSITIVE_INFINITY;
+      return { text: raw, idx, rank };
+    })
+    .sort((a, b) => (a.rank - b.rank) || (a.idx - b.idx))
+    .map((x) => x.text);
+}
+
+function splitBudgetInsights(rawInsights) {
+  const keyInsights = [];
+  const observations = [];
+  const investmentInsights = [];
+  let inInvestment = false;
+
+  for (const raw of rawInsights || []) {
+    const text = String(raw || "").trim();
+    if (!text) continue;
+
+    const lower = text.toLowerCase();
+    if (/^investment\s+overview\b/i.test(text)) {
+      inInvestment = true;
+      continue;
+    }
+
+    if (inInvestment || /^[-*]\s+/.test(text)) {
+      investmentInsights.push(text);
+    } else if (/^observation\s*:/i.test(text)) {
+      observations.push(text);
+    } else {
+      keyInsights.push(text);
+    }
+  }
+
+  return { keyInsights, observations, investmentInsights };
+}
+
+function renderBudgetObservations(items) {
+  const container = $("budget-observations");
+  const list = $("budget-observations-list");
+  if (!container || !list) return;
+
+  list.innerHTML = "";
+
+  if (!items || items.length === 0) {
+    container.hidden = true;
+    return;
+  }
+
+  container.hidden = false;
+  const titleCounts = Object.create(null);
+
+  items.forEach((insight) => {
+    const li = document.createElement("li");
+
+    let title = "", body = "";
+    const idx = insight.indexOf(":");
+    if (idx !== -1) {
+      title = insight.slice(0, idx).trim();
+      body = insight.slice(idx + 1).trim();
+    } else {
+      title = "Observation";
+      body = String(insight || "").trim();
+    }
+
+    const displayTitle = rotateInsightTitle(title, titleCounts);
+    const strong = document.createElement("strong");
+    strong.textContent = displayTitle + ":";
+    li.appendChild(strong);
+
+    if (body) {
+      const span = document.createElement("span");
+      span.textContent = " " + body;
+      li.appendChild(span);
+    }
+
+    list.appendChild(li);
+  });
+}
+
+function renderInvestmentOverview(items) {
+  const container = $("budget-investment-overview");
+  const list = $("budget-investment-list");
+  if (!container || !list) return;
+
+  list.innerHTML = "";
+
+  if (!items || items.length === 0) {
+    container.hidden = true;
+    return;
+  }
+
+  container.hidden = false;
+
+  items.forEach((raw) => {
+    const text = String(raw || "").trim();
+    if (!text) return;
+    const li = document.createElement("li");
+
+    // Bullet items: "- Name — Risk level: ..."
+    const cleaned = text.replace(/^[-*]\s+/, "");
+    const dashIdx = cleaned.indexOf("—");
+    if (dashIdx !== -1) {
+      const name = cleaned.slice(0, dashIdx).trim();
+      const rest = cleaned.slice(dashIdx + 1).trim();
+      const strong = document.createElement("strong");
+      strong.textContent = name + ":";
+      li.appendChild(strong);
+      if (rest) {
+        const span = document.createElement("span");
+        span.textContent = " " + rest;
+        li.appendChild(span);
+      }
+    } else {
+      li.textContent = cleaned;
+    }
+
+    list.appendChild(li);
+  });
+}
+
 function renderInsights(insights, count) {
   const insightsList = $("budget-insights-list");
   insightsList.innerHTML = "";
+
+  const titleCounts = Object.create(null);
   
-  insights.slice(0, count).forEach(insight => {
+  insights.slice(0, count).forEach((insight) => {
     const li = document.createElement("li");
 
     // Split into title and body using first ':' if present
@@ -738,14 +863,16 @@ function renderInsights(insights, count) {
       body = parts.slice(6).join(" ");
     }
 
+    const displayTitle = rotateInsightTitle(title, titleCounts);
+
     const strong = document.createElement("strong");
-    strong.textContent = title + (title.endsWith(":") ? "" : ":");
+    strong.textContent = displayTitle + (displayTitle.endsWith(":") ? "" : ":");
     li.appendChild(strong);
 
     if (body) {
       const span = document.createElement("span");
-      const maxLen = 140;
-      span.textContent = " " + (body.length > maxLen ? body.slice(0, maxLen - 3) + "..." : body);
+      // Do not truncate; let CSS wrap text naturally.
+      span.textContent = " " + body;
       li.appendChild(span);
     }
 
@@ -753,23 +880,27 @@ function renderInsights(insights, count) {
   });
 }
 
-function toggleInsights() {
-  const toggleBtn = $("insights-toggle-btn");
-  const initialCount = 3;
-  const allInsights = window.__allInsights || [];
-  
-  if (!window.__insightsExpanded) {
-    // Expand to show all
-    renderInsights(allInsights, allInsights.length);
-    window.__insightsExpanded = true;
-    toggleBtn.textContent = "Show Less Insights";
-  } else {
-    // Collapse to show initial
-    renderInsights(allInsights, initialCount);
-    window.__insightsExpanded = false;
-    toggleBtn.textContent = `Show More Insights (${allInsights.length - initialCount} more)`;
-  }
+function rotateInsightTitle(title, titleCounts) {
+  const raw = String(title || "").trim();
+  if (!raw) return raw;
+  const key = raw.toLowerCase();
+
+  const aliases = {
+    "observation": ["Observation", "Finding", "Note", "Key Point"],
+    "context": ["Context", "Background", "Situation", "Perspective"],
+    "explanation": ["Explanation", "Detail", "Rationale", "Why it matters"],
+    "savings interpretation": ["Savings Interpretation", "Savings Takeaway", "Savings Insight", "Savings Meaning"],
+    "trade-offs": ["Trade-offs", "Considerations", "Pros & Cons", "Balance"],
+  };
+
+  if (!aliases[key]) return raw;
+
+  const idx = titleCounts[key] || 0;
+  titleCounts[key] = idx + 1;
+  return aliases[key][idx % aliases[key].length];
 }
+
+
 
 function renderBudgetChart(categories) {
   const canvas = $("budget-chart");

@@ -5,7 +5,7 @@ FastAPI-based demo app that combines a basic financial-planning backend (SQLite 
 ## Requirements
 
 - Windows/macOS/Linux
-- Python **3.12** (recommended). Newer Python versions can break some dependencies.
+- Python **3.12** (recommended). Python **3.14+** is currently known to break some dependencies (notably spaCy / Pydantic v1 compatibility).
 
 ## Quickstart (Windows PowerShell)
 
@@ -22,7 +22,7 @@ py -3.12 -m venv .venv312
 & .\.venv312\Scripts\python.exe .\init_db.py
 
 # Run API + UI
-& .\.venv312\Scripts\python.exe -m uvicorn src.main:app --reload --port 8001
+& .\.venv312\Scripts\python.exe -m uvicorn src.main:app --reload --port 8001 --app-dir .
 ```
 
 Then open:
@@ -50,5 +50,22 @@ If you want JSON tracebacks for unhandled server exceptions, run with:
 
 ```powershell
 $env:DEBUG_ERRORS = "1"
-& .\.venv312\Scripts\python.exe -m uvicorn src.main:app --reload --port 8001
+& .\.venv312\Scripts\python.exe -m uvicorn src.main:app --reload --port 8001 --app-dir .
 ```
+
+## Troubleshooting
+
+### `ModuleNotFoundError: No module named 'src'`
+
+This almost always means Uvicorn is being started from the wrong working directory.
+
+- Make sure you are in the project root (the folder that contains `src/`).
+- Prefer running Uvicorn via Python: `python -m uvicorn ...`.
+- If you still see it (common on Windows when using `uvicorn` directly), pass `--app-dir .` as shown above.
+
+### Browser shows `ERR_CONNECTION_REFUSED`
+
+That means nothing is listening on that port.
+
+- If you run Uvicorn without `--port`, it defaults to **8000**.
+- Start it explicitly on 8001 (recommended): `python -m uvicorn src.main:app --reload --port 8001 --app-dir .`
