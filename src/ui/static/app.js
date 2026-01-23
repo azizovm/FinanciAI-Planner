@@ -1027,7 +1027,7 @@ function addChatMessage(text, isUser = false) {
   messagesContainer.scrollTop = messagesContainer.scrollHeight;
 }
 
-function handleChatSend() {
+async function handleChatSend() {
   const input = $("chat-input");
   const message = input.value.trim();
   

@@ -26,6 +26,15 @@ from src.api.routes.budget import router as budget_ai_router
 from src.api.routes.investments import router as investments_router
 from src.services.llm_interface import LLMInterface
 
+from src.db.session import engine, Base
+
+# 2. Import the models so Python finds the table definitions
+from src.db import models
+
+# 3. Create the tables
+Base.metadata.create_all(bind=engine)
+print("✅ Database tables checked/created.")
+
 api_key = os.getenv("OPENAI_API_KEY") or "sk-dummy-key-for-testing"
 client = OpenAI(api_key=api_key)
 llm_service = LLMInterface(client)
