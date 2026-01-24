@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FinAi Planner</title>
+  <link rel="stylesheet" href="/static/styles.css?v=20260120b" />
+  <style>
+    .welcome-container {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      background: linear-gradient(135deg, #10B981 0%, #3B82F6 100%);
+      padding: 1rem;
+    }
+
+    .welcome-box {
+      background: white;
+      border-radius: 16px;
+      padding: 3rem 2.5rem;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+      width: 100%;
+      max-width: 500px;
+      text-align: center;
+    }
+
+    .welcome-header svg {
+      margin-bottom: 1.5rem;
+    }
+
+    .welcome-header h1 {
+      font-size: 2.25rem;
+      font-weight: 700;
+      color: #111827;
+      margin-bottom: 0.5rem;
+      background: linear-gradient(135deg, #10B981 0%, #3B82F6 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .welcome-header p {
+      font-size: 1.125rem;
+      color: #6B7280;
+      margin-bottom: 2rem;
+    }
+
+    .welcome-description {
+      color: #6B7280;
+      font-size: 1rem;
+      line-height: 1.6;
+      margin-bottom: 2.5rem;
+    }
+
+    .welcome-buttons {
+      display: flex;
+      gap: 1rem;
+      flex-direction: column;
+    }
+
+    .welcome-buttons a {
+      padding: 1rem;
+      border-radius: 8px;
+      font-size: 1rem;
+      font-weight: 600;
+      text-decoration: none;
+      transition: all 0.3s ease;
+      cursor: pointer;
+      display: inline-block;
+    }
+
+    .btn-signup {
+      background: linear-gradient(135deg, #10B981 0%, #059669 100%);
+      color: white;
+      border: 2px solid transparent;
+    }
+
+    .btn-signup:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 5px 15px rgba(16, 185, 129, 0.4);
+    }
+
+    .btn-signin {
+      background: white;
+      color: #3B82F6;
+      border: 2px solid #3B82F6;
+    }
+
+    .btn-signin:hover {
+      background: #F0F9FF;
+      transform: translateY(-2px);
+      box-shadow: 0 5px 15px rgba(59, 130, 246, 0.4);
+    }
+
+    @media (max-width: 640px) {
+      .welcome-box {
+        padding: 2rem 1.5rem;
+      }
+
+      .welcome-header h1 {
+        font-size: 1.875rem;
+      }
+
+      .welcome-buttons {
+        flex-direction: column;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="welcome-container">
+    <div class="welcome-box">
+      <div class="welcome-header">
+        <svg width="60" height="60" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect width="32" height="32" rx="6" fill="#10B981"/>
+          <path d="M16 8L20 14H18V22H14V14H12L16 8Z" fill="white"/>
+          <circle cx="24" cy="24" r="3" fill="#3B82F6"/>
+        </svg>
+        <h1>FinAI Planner</h1>
+        <p>Your AI-Powered Personal Finance Assistant</p>
+      </div>
+
+      <p class="welcome-description">
+        Get personalized financial insights, budget analysis, and investment recommendations powered by artificial intelligence. Take control of your finances today.
+      </p>
+
+      <div class="welcome-buttons">
+        <a href="/signup" class="btn-signup">Create Account</a>
+        <a href="/login" class="btn-signin">Sign In</a>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
