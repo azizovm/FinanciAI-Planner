@@ -54,3 +54,4 @@ pandas
 yfinance
 pytest
 openai
+google-generativeai

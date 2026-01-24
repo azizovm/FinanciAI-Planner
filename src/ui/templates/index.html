@@ -4,7 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>FinAi Planner</title>
-  <link rel="stylesheet" href="/static/styles.css?v=20260120b" />
+  <link rel="stylesheet" href="/static/styles.css?v=20260123c" />
+  <script src="https://cdn.jsdelivr.net/npm/marked@11.1.1/marked.min.js"></script>
 </head>
 <body>
   <header class="header">
@@ -318,6 +319,97 @@
             <pre id="explanation-text"></pre>
             <p class="disclaimer" id="disclaimer"></p>
           </div>
+        </section>
+
+        <!-- Financial Summary Dashboard -->
+        <section class="card financial-summary-section" id="financial-summary-section">
+          <div class="summary-header">
+            <div class="summary-title-group">
+              <h2>📊 Financial Summary</h2>
+              <select id="summary-period-select" class="period-select">
+                <option value="January 2026">January 2026</option>
+                <option value="December 2025">December 2025</option>
+                <option value="November 2025">November 2025</option>
+              </select>
+            </div>
+            <div class="summary-actions">
+              <button id="btn-generate-summary" class="btn-primary">Generate Summary</button>
+              <button id="btn-refresh-summary" class="btn-secondary">↻ Refresh</button>
+            </div>
+          </div>
+
+          <!-- Loading State -->
+          <div id="summary-loading" class="summary-loading" style="display: none;">
+            <div class="loading-spinner"></div>
+            <p>Generating your financial summary...</p>
+          </div>
+
+          <!-- Empty State -->
+          <div id="summary-empty" class="summary-empty">
+            <p>No financial summary available for this period.</p>
+            <p class="note">Click "Generate Summary" to create one with AI insights.</p>
+          </div>
+
+          <!-- Summary Content -->
+          <div id="summary-content" class="summary-content" hidden>
+            <!-- Metrics Overview -->
+            <div class="summary-metrics">
+              <div class="metric-card">
+                <div class="metric-icon">💰</div>
+                <div class="metric-details">
+                  <div class="metric-label">Total Income</div>
+                  <div class="metric-value" id="summary-income">€0.00</div>
+                  <div class="metric-trend" id="summary-income-trend"></div>
+                </div>
+              </div>
+              <div class="metric-card">
+                <div class="metric-icon">📉</div>
+                <div class="metric-details">
+                  <div class="metric-label">Total Expenses</div>
+                  <div class="metric-value" id="summary-expenses">€0.00</div>
+                  <div class="metric-trend" id="summary-expense-trend"></div>
+                </div>
+              </div>
+              <div class="metric-card">
+                <div class="metric-icon">💎</div>
+                <div class="metric-details">
+                  <div class="metric-label">Net Savings</div>
+                  <div class="metric-value" id="summary-savings">€0.00</div>
+                  <div class="metric-trend" id="summary-savings-trend"></div>
+                </div>
+              </div>
+              <div class="metric-card">
+                <div class="metric-icon">📈</div>
+                <div class="metric-details">
+                  <div class="metric-label">Savings Rate</div>
+                  <div class="metric-value" id="summary-savings-rate">0%</div>
+                  <div class="metric-sub" id="summary-net-worth"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Insights Grid -->
+            <div class="insights-grid">
+              <div class="insight-card">
+                <h3>💡 Key Insights</h3>
+                <ul id="summary-insights" class="insight-list"></ul>
+              </div>
+              <div class="insight-card">
+                <h3>🎯 Achievements</h3>
+                <ul id="summary-achievements" class="insight-list"></ul>
+              </div>
+              <div class="insight-card">
+                <h3>🔧 Improvements</h3>
+                <ul id="summary-improvements" class="insight-list"></ul>
+              </div>
+              <div class="insight-card">
+                <h3>💡 Recommendations</h3>
+                <ul id="summary-recommendations" class="insight-list"></ul>
+              </div>
+            </div>
+          </div>
+          
+          <div id="summary-error" class="error" hidden></div>
         </section>
       </div>
 

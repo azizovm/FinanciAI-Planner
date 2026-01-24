@@ -55,34 +55,13 @@ function escapeHtml(unsafe) {
 
 function formatRecommendation(text) {
   if (!text) return "";
-  const esc = escapeHtml(text);
-  const lines = esc.split(/\r?\n/);
-  let html = "";
-  let inList = false;
-
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
-    // Headings marked with ### or ## become section headings
-    if (/^###?\s+/.test(line)) {
-      if (inList) { html += '</ul>'; inList = false; }
-      const heading = line.replace(/^###?\s+/, '');
-      html += `<h3 class="rec-heading">${heading}</h3>`;
-      continue;
-    }
-    if (/^[-*]\s+/.test(line)) {
-      if (!inList) { html += '<ul class="rec-list">'; inList = true; }
-      html += `<li>${line.replace(/^[-*]\s+/, "")}</li>`;
-    } else {
-      if (inList) { html += '</ul>'; inList = false; }
-      if (line === "") {
-        html += '<p class="rec-paragraph rec-empty"></p>';
-      } else {
-        html += `<p class="rec-paragraph">${line}</p>`;
-      }
-    }
+  // Use marked.js to parse markdown automatically
+  // This handles: bold, italic, headings, lists, tables, code blocks, links, etc.
+  if (typeof marked !== 'undefined') {
+    return marked.parse(text);
   }
-  if (inList) html += '</ul>';
-  return html;
+  // Fallback to escaped HTML if marked is not loaded
+  return escapeHtml(text).replace(/\n/g, '<br>');
 }
 
 // Copy recommendation plain text to clipboard and show a small toast
@@ -1022,7 +1001,14 @@ function addChatMessage(text, isUser = false) {
   const messagesContainer = $("chat-messages");
   const messageDiv = document.createElement("div");
   messageDiv.className = `chat-message ${isUser ? "user" : "bot"}`;
-  messageDiv.innerHTML = `<p>${text}</p>`;
+  
+  // Format bot messages with markdown-like rendering
+  if (isUser) {
+    messageDiv.innerHTML = `<p>${escapeHtml(text)}</p>`;
+  } else {
+    messageDiv.innerHTML = formatRecommendation(text);
+  }
+  
   messagesContainer.appendChild(messageDiv);
   messagesContainer.scrollTop = messagesContainer.scrollHeight;
 }
@@ -1065,6 +1051,188 @@ async function handleChatSend() {
     console.error("Chat Error:", err);
     addChatMessage("Error: I cannot reach the backend. Is the Python server running?", false);
   }
+}
+
+// =============================================================================
+// FINANCIAL SUMMARY FUNCTIONS
+// =============================================================================
+
+async function loadFinancialSummary(period = null) {
+  const userId = localStorage.getItem('user_id');
+  const token = localStorage.getItem('access_token');
+  
+  if (!userId || !token) {
+    console.error('User not authenticated');
+    return;
+  }
+
+  const summaryContent = $('summary-content');
+  const summaryEmpty = $('summary-empty');
+  const summaryLoading = $('summary-loading');
+  const summaryError = $('summary-error');
+
+  // Show loading state
+  if (summaryContent) summaryContent.hidden = true;
+  if (summaryEmpty) summaryEmpty.hidden = true;
+  if (summaryLoading) summaryLoading.hidden = false;
+  if (summaryError) summaryError.hidden = true;
+
+  try {
+    const periodParam = period || $('summary-period-select').value;
+    const url = `/api/users/${userId}/financial-summary${periodParam ? `?period=${encodeURIComponent(periodParam)}` : ''}`;
+    
+    const response = await fetch(url, {
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      }
+    });
+
+    if (summaryLoading) summaryLoading.hidden = true;
+
+    if (response.status === 404) {
+      // No summary exists for this period
+      if (summaryEmpty) summaryEmpty.hidden = false;
+      return;
+    }
+
+    if (!response.ok) {
+      throw new Error(`Failed to load summary: ${response.statusText}`);
+    }
+
+    const data = await response.json();
+    displayFinancialSummary(data);
+    if (summaryContent) summaryContent.hidden = false;
+
+  } catch (error) {
+    console.error('Error loading financial summary:', error);
+    if (summaryLoading) summaryLoading.hidden = true;
+    if (summaryError) {
+      summaryError.textContent = error.message || 'Failed to load financial summary';
+      summaryError.hidden = false;
+    }
+  }
+}
+
+async function generateFinancialSummary(force = false) {
+  const userId = localStorage.getItem('user_id');
+  const token = localStorage.getItem('access_token');
+  
+  if (!userId || !token) {
+    console.error('User not authenticated');
+    return;
+  }
+
+  const summaryContent = $('summary-content');
+  const summaryEmpty = $('summary-empty');
+  const summaryLoading = $('summary-loading');
+  const summaryError = $('summary-error');
+
+  // Show loading state
+  if (summaryContent) summaryContent.hidden = true;
+  if (summaryEmpty) summaryEmpty.hidden = true;
+  if (summaryLoading) summaryLoading.hidden = false;
+  if (summaryError) summaryError.hidden = true;
+
+  try {
+    const period = $('summary-period-select').value;
+    const url = `/api/users/${userId}/financial-summary?period=${encodeURIComponent(period)}&force=${force}`;
+    
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      }
+    });
+
+    if (summaryLoading) summaryLoading.hidden = true;
+
+    if (!response.ok) {
+      throw new Error(`Failed to generate summary: ${response.statusText}`);
+    }
+
+    const data = await response.json();
+    displayFinancialSummary(data);
+    if (summaryContent) summaryContent.hidden = false;
+
+  } catch (error) {
+    console.error('Error generating financial summary:', error);
+    if (summaryLoading) summaryLoading.hidden = true;
+    if (summaryError) {
+      summaryError.textContent = error.message || 'Failed to generate financial summary';
+      summaryError.hidden = false;
+    }
+  }
+}
+
+function displayFinancialSummary(data) {
+  // Update metrics
+  $('summary-income').textContent = fmtCurrency(data.total_income || 0);
+  $('summary-expenses').textContent = fmtCurrency(data.total_expenses || 0);
+  $('summary-savings').textContent = fmtCurrency(data.total_savings || 0);
+  $('summary-savings-rate').textContent = `${(data.savings_rate_percentage || 0).toFixed(1)}%`;
+  
+  if (data.net_worth) {
+    $('summary-net-worth').textContent = `Net Worth: ${fmtCurrency(data.net_worth)}`;
+  }
+
+  // Update trends
+  updateTrend('summary-income-trend', data.income_trend, data.income_trend_explanation);
+  updateTrend('summary-expense-trend', data.expense_trend, data.expense_trend_explanation);
+  updateTrend('summary-savings-trend', data.savings_trend, data.savings_trend_explanation);
+
+  // Update insights
+  updateInsightList('summary-insights', data.key_insights || []);
+  updateInsightList('summary-achievements', data.achievements || []);
+  updateInsightList('summary-improvements', data.improvements || []);
+  updateInsightList('summary-recommendations', data.recommendations || []);
+}
+
+function updateTrend(elementId, trend, explanation) {
+  const el = $(elementId);
+  if (!el) return;
+
+  el.textContent = '';
+  el.className = 'metric-trend';
+
+  if (trend && trend !== 'stable') {
+    const icon = trend === 'increasing' ? '↑' : '↓';
+    el.textContent = `${icon} ${trend.charAt(0).toUpperCase() + trend.slice(1)}`;
+    el.className = `metric-trend ${trend}`;
+    
+    if (explanation) {
+      el.title = explanation;
+    }
+  } else if (trend === 'stable') {
+    el.textContent = '→ Stable';
+    el.className = 'metric-trend stable';
+    
+    if (explanation) {
+      el.title = explanation;
+    }
+  }
+}
+
+function updateInsightList(elementId, items) {
+  const el = $(elementId);
+  if (!el) return;
+
+  el.innerHTML = '';
+  
+  if (!items || items.length === 0) {
+    const li = document.createElement('li');
+    li.textContent = 'No data available';
+    li.style.color = 'var(--text-muted)';
+    el.appendChild(li);
+    return;
+  }
+
+  items.forEach(item => {
+    const li = document.createElement('li');
+    li.textContent = item;
+    el.appendChild(li);
+  });
 }
 
 // Event listeners
@@ -1120,6 +1288,22 @@ $("chat-input").addEventListener("keypress", (e) => {
   }
 });
 
+// Financial Summary event listeners
+const generateSummaryBtn = $("btn-generate-summary");
+if (generateSummaryBtn) {
+  generateSummaryBtn.addEventListener("click", () => generateFinancialSummary(false));
+}
+
+const refreshSummaryBtn = $("btn-refresh-summary");
+if (refreshSummaryBtn) {
+  refreshSummaryBtn.addEventListener("click", () => loadFinancialSummary());
+}
+
+const periodSelect = $("summary-period-select");
+if (periodSelect) {
+  periodSelect.addEventListener("change", () => loadFinancialSummary());
+}
+
 // Initialize dashboard on load
 document.addEventListener("DOMContentLoaded", () => {
   initDashboard();
@@ -1127,5 +1311,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const copyBtn = $("btn-copy-recommendation");
   if (copyBtn) copyBtn.addEventListener('click', copyRecommendation);
   refreshBudgets();
+  
+  // Don't auto-load financial summary - let user click "Generate Summary" button
+  // loadFinancialSummary();
 });
 
