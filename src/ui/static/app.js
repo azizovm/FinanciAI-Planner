@@ -55,34 +55,13 @@ function escapeHtml(unsafe) {
 
 function formatRecommendation(text) {
   if (!text) return "";
-  const esc = escapeHtml(text);
-  const lines = esc.split(/\r?\n/);
-  let html = "";
-  let inList = false;
-
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
-    // Headings marked with ### or ## become section headings
-    if (/^###?\s+/.test(line)) {
-      if (inList) { html += '</ul>'; inList = false; }
-      const heading = line.replace(/^###?\s+/, '');
-      html += `<h3 class="rec-heading">${heading}</h3>`;
-      continue;
-    }
-    if (/^[-*]\s+/.test(line)) {
-      if (!inList) { html += '<ul class="rec-list">'; inList = true; }
-      html += `<li>${line.replace(/^[-*]\s+/, "")}</li>`;
-    } else {
-      if (inList) { html += '</ul>'; inList = false; }
-      if (line === "") {
-        html += '<p class="rec-paragraph rec-empty"></p>';
-      } else {
-        html += `<p class="rec-paragraph">${line}</p>`;
-      }
-    }
+  // Use marked.js to parse markdown automatically
+  // This handles: bold, italic, headings, lists, tables, code blocks, links, etc.
+  if (typeof marked !== 'undefined') {
+    return marked.parse(text);
   }
-  if (inList) html += '</ul>';
-  return html;
+  // Fallback to escaped HTML if marked is not loaded
+  return escapeHtml(text).replace(/\n/g, '<br>');
 }
 
 // Copy recommendation plain text to clipboard and show a small toast
@@ -296,9 +275,14 @@ function buildRequest() {
 }
 
 async function postJson(url, payload) {
+  const token = localStorage.getItem('access_token');
+  const headers = { "Content-Type": "application/json" };
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
   const res = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: headers,
     body: JSON.stringify(payload),
   });
   const text = await res.text();
@@ -478,7 +462,14 @@ function computeEndDate(period, startDateStr) {
 }
 
 async function fetchBudgets() {
-  const res = await fetch(`/api/budgets/user/${uiUserId}`);
+  const token = localStorage.getItem('access_token');
+  const headers = {};
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+  const res = await fetch(`/api/budgets/user/${uiUserId}`, {
+    headers: headers
+  });
   if (!res.ok) {
     throw new Error(`Failed to load budgets (${res.status})`);
   }
@@ -660,28 +651,25 @@ function renderBudgetResults(analysis) {
   $("budget-available").textContent = fmtCurrency(analysis.available_for_savings);
   $("budget-savings-rate").textContent = fmtPct(analysis.savings_rate / 100);
   
-  // Render insights (show 3 initially, with expand/collapse option)
-  const insightsList = $("budget-insights-list");
-  insightsList.innerHTML = "";
+  // Render insights (Key Insights + Investment Overview)
   const rawInsights = (analysis.insights || []);
-  const initialCount = 3;
-  
-  // Store all insights for toggle functionality
-  window.__allInsights = rawInsights;
-  window.__insightsExpanded = false;
-  
-  // Render initial insights
-  renderInsights(rawInsights, initialCount);
-  
-  // Show/hide toggle button
-  const toggleBtn = $("insights-toggle-btn");
-  if (rawInsights.length > initialCount) {
-    toggleBtn.hidden = false;
-    toggleBtn.textContent = `Show More Insights (${rawInsights.length - initialCount} more)`;
-    toggleBtn.onclick = toggleInsights;
-  } else {
-    toggleBtn.hidden = true;
-  }
+  const { keyInsights, observations, investmentInsights } = splitBudgetInsights(rawInsights);
+
+  const orderedKeyInsights = sortInsightsByPrefix(keyInsights, [
+    "context",
+    "explanation",
+    "savings interpretation",
+    "trade-offs",
+  ]);
+
+  // Render all key insights (no toggle)
+  renderInsights(orderedKeyInsights, orderedKeyInsights.length);
+
+  // Render investment overview (if present)
+  renderInvestmentOverview(investmentInsights);
+
+  // Render observations (if present)
+  renderBudgetObservations(observations);
   
   // Render expense categories
   const categoriesContainer = $("budget-categories-list");
@@ -707,11 +695,139 @@ function renderBudgetResults(analysis) {
   });
 }
 
+function sortInsightsByPrefix(items, orderedPrefixes) {
+  const order = new Map((orderedPrefixes || []).map((k, i) => [String(k).toLowerCase(), i]));
+  return (items || [])
+    .map((text, idx) => {
+      const raw = String(text || "");
+      const colon = raw.indexOf(":");
+      const prefix = (colon !== -1 ? raw.slice(0, colon) : "").trim().toLowerCase();
+      const rank = order.has(prefix) ? order.get(prefix) : Number.POSITIVE_INFINITY;
+      return { text: raw, idx, rank };
+    })
+    .sort((a, b) => (a.rank - b.rank) || (a.idx - b.idx))
+    .map((x) => x.text);
+}
+
+function splitBudgetInsights(rawInsights) {
+  const keyInsights = [];
+  const observations = [];
+  const investmentInsights = [];
+  let inInvestment = false;
+
+  for (const raw of rawInsights || []) {
+    const text = String(raw || "").trim();
+    if (!text) continue;
+
+    const lower = text.toLowerCase();
+    if (/^investment\s+overview\b/i.test(text)) {
+      inInvestment = true;
+      continue;
+    }
+
+    if (inInvestment || /^[-*]\s+/.test(text)) {
+      investmentInsights.push(text);
+    } else if (/^observation\s*:/i.test(text)) {
+      observations.push(text);
+    } else {
+      keyInsights.push(text);
+    }
+  }
+
+  return { keyInsights, observations, investmentInsights };
+}
+
+function renderBudgetObservations(items) {
+  const container = $("budget-observations");
+  const list = $("budget-observations-list");
+  if (!container || !list) return;
+
+  list.innerHTML = "";
+
+  if (!items || items.length === 0) {
+    container.hidden = true;
+    return;
+  }
+
+  container.hidden = false;
+  const titleCounts = Object.create(null);
+
+  items.forEach((insight) => {
+    const li = document.createElement("li");
+
+    let title = "", body = "";
+    const idx = insight.indexOf(":");
+    if (idx !== -1) {
+      title = insight.slice(0, idx).trim();
+      body = insight.slice(idx + 1).trim();
+    } else {
+      title = "Observation";
+      body = String(insight || "").trim();
+    }
+
+    const displayTitle = rotateInsightTitle(title, titleCounts);
+    const strong = document.createElement("strong");
+    strong.textContent = displayTitle + ":";
+    li.appendChild(strong);
+
+    if (body) {
+      const span = document.createElement("span");
+      span.textContent = " " + body;
+      li.appendChild(span);
+    }
+
+    list.appendChild(li);
+  });
+}
+
+function renderInvestmentOverview(items) {
+  const container = $("budget-investment-overview");
+  const list = $("budget-investment-list");
+  if (!container || !list) return;
+
+  list.innerHTML = "";
+
+  if (!items || items.length === 0) {
+    container.hidden = true;
+    return;
+  }
+
+  container.hidden = false;
+
+  items.forEach((raw) => {
+    const text = String(raw || "").trim();
+    if (!text) return;
+    const li = document.createElement("li");
+
+    // Bullet items: "- Name — Risk level: ..."
+    const cleaned = text.replace(/^[-*]\s+/, "");
+    const dashIdx = cleaned.indexOf("—");
+    if (dashIdx !== -1) {
+      const name = cleaned.slice(0, dashIdx).trim();
+      const rest = cleaned.slice(dashIdx + 1).trim();
+      const strong = document.createElement("strong");
+      strong.textContent = name + ":";
+      li.appendChild(strong);
+      if (rest) {
+        const span = document.createElement("span");
+        span.textContent = " " + rest;
+        li.appendChild(span);
+      }
+    } else {
+      li.textContent = cleaned;
+    }
+
+    list.appendChild(li);
+  });
+}
+
 function renderInsights(insights, count) {
   const insightsList = $("budget-insights-list");
   insightsList.innerHTML = "";
+
+  const titleCounts = Object.create(null);
   
-  insights.slice(0, count).forEach(insight => {
+  insights.slice(0, count).forEach((insight) => {
     const li = document.createElement("li");
 
     // Split into title and body using first ':' if present
@@ -726,14 +842,16 @@ function renderInsights(insights, count) {
       body = parts.slice(6).join(" ");
     }
 
+    const displayTitle = rotateInsightTitle(title, titleCounts);
+
     const strong = document.createElement("strong");
-    strong.textContent = title + (title.endsWith(":") ? "" : ":");
+    strong.textContent = displayTitle + (displayTitle.endsWith(":") ? "" : ":");
     li.appendChild(strong);
 
     if (body) {
       const span = document.createElement("span");
-      const maxLen = 140;
-      span.textContent = " " + (body.length > maxLen ? body.slice(0, maxLen - 3) + "..." : body);
+      // Do not truncate; let CSS wrap text naturally.
+      span.textContent = " " + body;
       li.appendChild(span);
     }
 
@@ -741,23 +859,27 @@ function renderInsights(insights, count) {
   });
 }
 
-function toggleInsights() {
-  const toggleBtn = $("insights-toggle-btn");
-  const initialCount = 3;
-  const allInsights = window.__allInsights || [];
-  
-  if (!window.__insightsExpanded) {
-    // Expand to show all
-    renderInsights(allInsights, allInsights.length);
-    window.__insightsExpanded = true;
-    toggleBtn.textContent = "Show Less Insights";
-  } else {
-    // Collapse to show initial
-    renderInsights(allInsights, initialCount);
-    window.__insightsExpanded = false;
-    toggleBtn.textContent = `Show More Insights (${allInsights.length - initialCount} more)`;
-  }
+function rotateInsightTitle(title, titleCounts) {
+  const raw = String(title || "").trim();
+  if (!raw) return raw;
+  const key = raw.toLowerCase();
+
+  const aliases = {
+    "observation": ["Observation", "Finding", "Note", "Key Point"],
+    "context": ["Context", "Background", "Situation", "Perspective"],
+    "explanation": ["Explanation", "Detail", "Rationale", "Why it matters"],
+    "savings interpretation": ["Savings Interpretation", "Savings Takeaway", "Savings Insight", "Savings Meaning"],
+    "trade-offs": ["Trade-offs", "Considerations", "Pros & Cons", "Balance"],
+  };
+
+  if (!aliases[key]) return raw;
+
+  const idx = titleCounts[key] || 0;
+  titleCounts[key] = idx + 1;
+  return aliases[key][idx % aliases[key].length];
 }
+
+
 
 function renderBudgetChart(categories) {
   const canvas = $("budget-chart");
@@ -879,12 +1001,19 @@ function addChatMessage(text, isUser = false) {
   const messagesContainer = $("chat-messages");
   const messageDiv = document.createElement("div");
   messageDiv.className = `chat-message ${isUser ? "user" : "bot"}`;
-  messageDiv.innerHTML = `<p>${text}</p>`;
+  
+  // Format bot messages with markdown-like rendering
+  if (isUser) {
+    messageDiv.innerHTML = `<p>${escapeHtml(text)}</p>`;
+  } else {
+    messageDiv.innerHTML = formatRecommendation(text);
+  }
+  
   messagesContainer.appendChild(messageDiv);
   messagesContainer.scrollTop = messagesContainer.scrollHeight;
 }
 
-function handleChatSend() {
+async function handleChatSend() {
   const input = $("chat-input");
   const message = input.value.trim();
   
@@ -894,16 +1023,216 @@ function handleChatSend() {
   input.value = "";
   
   // Simple bot response (can be enhanced with actual LLM integration)
-  setTimeout(() => {
-    const responses = [
-      "I can help you analyze your investments. Try using the comparison tool below!",
-      "Based on your portfolio, I'd recommend diversifying across different asset classes.",
-      "Your current savings rate is good! Consider increasing your investment allocation for better long-term growth.",
-      "Would you like me to explain any of the investment options in more detail?"
-    ];
-    const randomResponse = responses[Math.floor(Math.random() * responses.length)];
-    addChatMessage(randomResponse, false);
-  }, 500);
+  try {
+    // Show a temporary "Thinking..." bubble (optional, but looks nice)
+    // addChatMessage("Thinking...", false);
+
+    const response = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+          message: message,
+          user_id: 1 // Sending a dummy ID for now
+      })
+    });
+
+    if (!response.ok) {
+        throw new Error("Backend error");
+    }
+
+    const data = await response.json();
+
+    // 3. Show the Real AI Response
+    // We check 'advice_notes', 'response', or just dump the data
+    const aiText = data.response || data.advice_notes || JSON.stringify(data);
+    addChatMessage(aiText, false);
+
+  } catch (err) {
+    console.error("Chat Error:", err);
+    addChatMessage("Error: I cannot reach the backend. Is the Python server running?", false);
+  }
+}
+
+// =============================================================================
+// FINANCIAL SUMMARY FUNCTIONS
+// =============================================================================
+
+async function loadFinancialSummary(period = null) {
+  const userId = localStorage.getItem('user_id');
+  const token = localStorage.getItem('access_token');
+  
+  if (!userId || !token) {
+    console.error('User not authenticated');
+    return;
+  }
+
+  const summaryContent = $('summary-content');
+  const summaryEmpty = $('summary-empty');
+  const summaryLoading = $('summary-loading');
+  const summaryError = $('summary-error');
+
+  // Show loading state
+  if (summaryContent) summaryContent.hidden = true;
+  if (summaryEmpty) summaryEmpty.hidden = true;
+  if (summaryLoading) summaryLoading.hidden = false;
+  if (summaryError) summaryError.hidden = true;
+
+  try {
+    const periodParam = period || $('summary-period-select').value;
+    const url = `/api/users/${userId}/financial-summary${periodParam ? `?period=${encodeURIComponent(periodParam)}` : ''}`;
+    
+    const response = await fetch(url, {
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      }
+    });
+
+    if (summaryLoading) summaryLoading.hidden = true;
+
+    if (response.status === 404) {
+      // No summary exists for this period
+      if (summaryEmpty) summaryEmpty.hidden = false;
+      return;
+    }
+
+    if (!response.ok) {
+      throw new Error(`Failed to load summary: ${response.statusText}`);
+    }
+
+    const data = await response.json();
+    displayFinancialSummary(data);
+    if (summaryContent) summaryContent.hidden = false;
+
+  } catch (error) {
+    console.error('Error loading financial summary:', error);
+    if (summaryLoading) summaryLoading.hidden = true;
+    if (summaryError) {
+      summaryError.textContent = error.message || 'Failed to load financial summary';
+      summaryError.hidden = false;
+    }
+  }
+}
+
+async function generateFinancialSummary(force = false) {
+  const userId = localStorage.getItem('user_id');
+  const token = localStorage.getItem('access_token');
+  
+  if (!userId || !token) {
+    console.error('User not authenticated');
+    return;
+  }
+
+  const summaryContent = $('summary-content');
+  const summaryEmpty = $('summary-empty');
+  const summaryLoading = $('summary-loading');
+  const summaryError = $('summary-error');
+
+  // Show loading state
+  if (summaryContent) summaryContent.hidden = true;
+  if (summaryEmpty) summaryEmpty.hidden = true;
+  if (summaryLoading) summaryLoading.hidden = false;
+  if (summaryError) summaryError.hidden = true;
+
+  try {
+    const period = $('summary-period-select').value;
+    const url = `/api/users/${userId}/financial-summary?period=${encodeURIComponent(period)}&force=${force}`;
+    
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      }
+    });
+
+    if (summaryLoading) summaryLoading.hidden = true;
+
+    if (!response.ok) {
+      throw new Error(`Failed to generate summary: ${response.statusText}`);
+    }
+
+    const data = await response.json();
+    displayFinancialSummary(data);
+    if (summaryContent) summaryContent.hidden = false;
+
+  } catch (error) {
+    console.error('Error generating financial summary:', error);
+    if (summaryLoading) summaryLoading.hidden = true;
+    if (summaryError) {
+      summaryError.textContent = error.message || 'Failed to generate financial summary';
+      summaryError.hidden = false;
+    }
+  }
+}
+
+function displayFinancialSummary(data) {
+  // Update metrics
+  $('summary-income').textContent = fmtCurrency(data.total_income || 0);
+  $('summary-expenses').textContent = fmtCurrency(data.total_expenses || 0);
+  $('summary-savings').textContent = fmtCurrency(data.total_savings || 0);
+  $('summary-savings-rate').textContent = `${(data.savings_rate_percentage || 0).toFixed(1)}%`;
+  
+  if (data.net_worth) {
+    $('summary-net-worth').textContent = `Net Worth: ${fmtCurrency(data.net_worth)}`;
+  }
+
+  // Update trends
+  updateTrend('summary-income-trend', data.income_trend, data.income_trend_explanation);
+  updateTrend('summary-expense-trend', data.expense_trend, data.expense_trend_explanation);
+  updateTrend('summary-savings-trend', data.savings_trend, data.savings_trend_explanation);
+
+  // Update insights
+  updateInsightList('summary-insights', data.key_insights || []);
+  updateInsightList('summary-achievements', data.achievements || []);
+  updateInsightList('summary-improvements', data.improvements || []);
+  updateInsightList('summary-recommendations', data.recommendations || []);
+}
+
+function updateTrend(elementId, trend, explanation) {
+  const el = $(elementId);
+  if (!el) return;
+
+  el.textContent = '';
+  el.className = 'metric-trend';
+
+  if (trend && trend !== 'stable') {
+    const icon = trend === 'increasing' ? '↑' : '↓';
+    el.textContent = `${icon} ${trend.charAt(0).toUpperCase() + trend.slice(1)}`;
+    el.className = `metric-trend ${trend}`;
+    
+    if (explanation) {
+      el.title = explanation;
+    }
+  } else if (trend === 'stable') {
+    el.textContent = '→ Stable';
+    el.className = 'metric-trend stable';
+    
+    if (explanation) {
+      el.title = explanation;
+    }
+  }
+}
+
+function updateInsightList(elementId, items) {
+  const el = $(elementId);
+  if (!el) return;
+
+  el.innerHTML = '';
+  
+  if (!items || items.length === 0) {
+    const li = document.createElement('li');
+    li.textContent = 'No data available';
+    li.style.color = 'var(--text-muted)';
+    el.appendChild(li);
+    return;
+  }
+
+  items.forEach(item => {
+    const li = document.createElement('li');
+    li.textContent = item;
+    el.appendChild(li);
+  });
 }
 
 // Event listeners
@@ -959,6 +1288,22 @@ $("chat-input").addEventListener("keypress", (e) => {
   }
 });
 
+// Financial Summary event listeners
+const generateSummaryBtn = $("btn-generate-summary");
+if (generateSummaryBtn) {
+  generateSummaryBtn.addEventListener("click", () => generateFinancialSummary(false));
+}
+
+const refreshSummaryBtn = $("btn-refresh-summary");
+if (refreshSummaryBtn) {
+  refreshSummaryBtn.addEventListener("click", () => loadFinancialSummary());
+}
+
+const periodSelect = $("summary-period-select");
+if (periodSelect) {
+  periodSelect.addEventListener("change", () => loadFinancialSummary());
+}
+
 // Initialize dashboard on load
 document.addEventListener("DOMContentLoaded", () => {
   initDashboard();
@@ -966,5 +1311,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const copyBtn = $("btn-copy-recommendation");
   if (copyBtn) copyBtn.addEventListener('click', copyRecommendation);
   refreshBudgets();
+  
+  // Don't auto-load financial summary - let user click "Generate Summary" button
+  // loadFinancialSummary();
 });
 
