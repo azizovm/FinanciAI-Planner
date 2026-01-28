@@ -260,3 +260,20 @@ class FinancialTip(Base):
     user = relationship("User", foreign_keys=[user_id])
 
 #TODO: Add other models (investments... etc) after merge
+class PortfolioHolding(Base):
+    __tablename__ = "portfolio_holdings"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+
+    symbol = Column(String, nullable=False, index=True)   # e.g. AAPL, SPY, SAP.DE
+    name = Column(String, nullable=True)                  # optional label shown in UI
+    asset_type = Column(String, nullable=False, default="stock")  # stock/etf/crypto
+
+    quantity = Column(Float, nullable=False, default=0.0)
+    avg_cost = Column(Float, nullable=True)               # optional
+    currency = Column(String, nullable=False, default="EUR")
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    user = relationship("User", foreign_keys=[user_id])

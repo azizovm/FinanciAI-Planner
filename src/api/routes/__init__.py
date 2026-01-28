@@ -6,6 +6,8 @@ from .budget_routes import router as budget_router
 from .goals_routes import router as goals_router
 from .location_routes import router as location_router
 from .alert_routes import router as alert_router
+from .portfolio import router as portfolio_router
+
 
 # Create main API router
 api_router = APIRouter()
@@ -18,3 +20,5 @@ api_router.include_router(budget_router)
 api_router.include_router(goals_router)
 api_router.include_router(location_router)
 api_router.include_router(alert_router)
+api_router.include_router(portfolio_router)
+
