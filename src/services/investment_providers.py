@@ -95,6 +95,25 @@ class YahooFinanceProvider:
             "data_source": "Fallback (Network unavailable)"
         }
 
+    def fetch_latest_prices(self, tickers):
+        """
+        Returns dict: { "AAPL": 187.12, "SPY": 485.33, ... }
+        Uses yfinance download for 5d and picks last Close.
+        """
+        out = {}
+        for t in tickers:
+            try:
+                data = yf.download(t, period="5d", auto_adjust=True, progress=False)
+                if data is None or data.empty or "Close" not in data.columns:
+                    continue
+                close = data["Close"].dropna()
+                if close.empty:
+                    continue
+                out[t.upper().strip()] = close.iloc[-1].item()
+            except Exception:
+                continue
+        return out
+
 
 class SavingsProvider:
     def fetch(self):

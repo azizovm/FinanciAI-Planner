@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field, field_validator
-from typing import Optional
+from typing import Optional, List
 from datetime import datetime
 from enum import Enum
 
@@ -189,3 +189,49 @@ class Portfolio(BaseModel):
                 "rebalance_frequency": "quarterly"
             }
         }
+
+class PortfolioHoldingCreate(BaseModel):
+    symbol: str = Field(..., min_length=1, max_length=20)
+    quantity: float = Field(..., ge=0)
+    avg_cost: float = Field(..., ge=0)
+    currency: str = Field(default="EUR", min_length=3, max_length=3)
+
+class PortfolioHoldingOut(BaseModel):
+    """Return a single holding row from DB."""
+    id: int
+    user_id: int
+    symbol: str
+    quantity: float
+    avg_cost: float
+    currency: str
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True  # pydantic v2 (replaces orm_mode)
+
+class PortfolioSummaryItem(BaseModel):
+    id: int
+    symbol: str
+    quantity: float
+    avg_cost: float
+    currency: str
+
+    cost_basis: float
+    last_price: float
+    market_value: float
+    profit_loss: float
+    profit_loss_pct: float
+
+
+class PortfolioTotals(BaseModel):
+    cost_basis: float
+    market_value: float
+    profit_loss: float
+    profit_loss_pct: float
+    currency: str
+
+
+class PortfolioSummaryOut(BaseModel):
+    items: List[PortfolioSummaryItem]
+    totals: PortfolioTotals

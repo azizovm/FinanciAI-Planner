@@ -24,7 +24,9 @@ from src.api.routes import api_router
 from src.api.routes import auth_routes, financial_routes
 from src.api.routes.budget import router as budget_ai_router
 from src.api.routes.investments import router as investments_router
+from src.api.routes.portfolio import router as portfolio_router
 from src.services.llm_interface import LLMInterface
+
 
 from src.db.session import engine, Base
 
@@ -140,6 +142,9 @@ app.include_router(api_router, prefix="/api")
 # AI/analysis endpoints aligned with the UI
 app.include_router(investments_router, prefix="/api")
 app.include_router(budget_ai_router, prefix="/api")
+
+app.include_router(portfolio_router, prefix="/portfolio", tags=["Portfolio"])
+
 
 if __name__ == "__main__":
     import uvicorn

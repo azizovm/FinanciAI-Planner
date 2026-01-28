@@ -240,16 +240,62 @@
         <section class="card portfolio-card">
           <h2>Investment Portfolio</h2>
           <div class="portfolio-content">
-            <div class="portfolio-list" id="portfolio-list">
-              <!-- Will be populated by JS -->
-            </div>
-            <div class="portfolio-chart">
+            <form id="portfolio-form" class="portfolio-form" autocomplete="off">
+              <div class="form-row">
+                <label>
+                  Tickers (comma-separated)
+                  <input id="pf-symbol" type="text" placeholder="e.g., AAPL, SPY, SAP.DE" />
+                </label>
+
+                <label>
+                  Quantity
+                  <input id="pf-qty" type="number" step="0.0001" placeholder="e.g., 10" />
+                </label>
+
+                <label>
+                  Avg buy price (€)
+                  <input id="pf-avg" type="number" step="0.0001" placeholder="e.g., 150" />
+                </label>
+
+                <button type="submit" class="btn-primary">Add</button>
+              </div>
+              <div class="note" id="portfolio-error" hidden></div>
+            </form>
+
+          </div>
+
+          <div class="portfolio-table-wrap">
+              <table class="portfolio-table">
+                <thead>
+                  <tr>
+                    <th>Tickers</th>
+                    <th>Qty</th>
+                    <th>Avg Cost</th>
+                    <th>Last Price</th>
+                    <th>Cost Basis</th>
+                    <th>Market Value</th>
+                    <th>Profit</th>
+                  </tr>
+                </thead>
+                <tbody id="portfolio-holdings"></tbody>
+              </table>
+          </div>
+
+          <div class="portfolio-chart">
               <canvas id="portfolio-chart"></canvas>
-            </div>
           </div>
+
           <div class="portfolio-total">
-            <strong>Total Portfolio Value: <span id="portfolio-total">€12,906</span></strong>
+              <strong>Total Portfolio Value: <span id="portfolio-total">—</span></strong>
           </div>
+
+          <div class="portfolio-metrics">
+              <div>Cost basis: <span id="portfolio-cost">—</span></div>
+              <div>Market value: <span id="portfolio-mv">—</span></div>
+              <div>Profit: <span id="portfolio-pl">—</span></div>
+          </div>
+
+
         </section>
 
         <!-- Investment Comparison -->
@@ -260,6 +306,9 @@
               <label>
                 Tickers (comma-separated)
                 <input id="tickers" name="tickers" type="text" value="SPY, QQQ" autocomplete="off" />
+                <small id="tickers-help" style="display:block;margin-top:6px;color:#6B7280;font-size:12px;">
+                  Examples: SPY (S&amp;P 500), QQQ (Nasdaq-100), AAPL (Apple), MSFT (Microsoft).
+                </small>
               </label>
               <label>
                 Horizon (years)
@@ -343,6 +392,9 @@
     <p>Educational purposes only — not financial advice.</p>
     <small>Tip: The first compare may take a few seconds because it downloads market data.</small>
   </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="/static/app.js"></script>
 
   <script src="/static/app.js"></script>
 

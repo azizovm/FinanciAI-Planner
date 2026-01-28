@@ -11,6 +11,77 @@ function parseTickers(raw) {
     .map((s) => s.toUpperCase());
 }
 
+// Human-friendly name hints for common symbols (extend anytime)
+const SYMBOL_HINTS = {
+  SPY: "SPY = S&P 500 ETF",
+  QQQ: "QQQ = Nasdaq-100 ETF",
+  VTI: "VTI = Total US Stock Market ETF",
+  VT: "VT = Total World Stock ETF",
+  AAPL: "AAPL = Apple",
+  MSFT: "MSFT = Microsoft",
+  TSLA: "TSLA = Tesla",
+  AMZN: "AMZN = Amazon",
+  NVDA: "NVDA = Nvidia",
+};
+
+function formatSymbolsHelp(symbols) {
+  const uniq = Array.from(new Set((symbols || []).map(s => String(s).toUpperCase())));
+  if (uniq.length === 0) return "Examples: SPY (S&P 500), QQQ (Nasdaq-100), AAPL (Apple).";
+
+  const known = uniq
+    .filter(s => SYMBOL_HINTS[s])
+    .slice(0, 4)
+    .map(s => SYMBOL_HINTS[s]);
+
+  if (known.length === 0) return "Examples: SPY (S&P 500), QQQ (Nasdaq-100), AAPL (Apple).";
+  return known.join(" • ");
+}
+
+// Optional: show help text if your HTML contains an element with id="tickers-help"
+function updateTickersHelp() {
+  const input = $("tickers");
+  const helpEl = $("tickers-help"); // optional HTML element
+
+  if (!input) return;
+
+  const symbols = parseTickers(input.value || "");
+  const msg = formatSymbolsHelp(symbols);
+
+  // Always-visible hint
+  input.placeholder =
+    "Examples: SPY (S&P 500), QQQ (Nasdaq-100), AAPL (Apple)";
+
+  // Hover tooltip
+  input.title = msg;
+
+  // Optional visible text below input
+  if (helpEl) {
+    helpEl.textContent = msg;
+  }
+}
+
+
+// Quick-add: supports buttons like onclick="addSymbol('SPY')"
+function addSymbol(sym) {
+  const el = $("tickers");
+  if (!el) return;
+
+  const current = el.value || "";
+  const parts = current
+    .split(",")
+    .map(s => s.trim().toUpperCase())
+    .filter(Boolean);
+
+  const S = String(sym || "").trim().toUpperCase();
+  if (!S) return;
+
+  if (!parts.includes(S)) parts.push(S);
+  el.value = parts.join(", ");
+  updateTickersHelp();
+  el.focus();
+}
+
+
 function setError(msg) {
   const el = $("error");
   if (!msg) {
@@ -151,17 +222,33 @@ function initDashboard() {
   primeBudgetFormDefaults();
 }
 
-function updateSummaryCards() {
-  $("income-value").textContent = fmtCurrency(mockData.income);
-  $("spending-value").textContent = fmtCurrency(mockData.spending);
-  $("savings-value").textContent = fmtCurrency(mockData.savings);
-  
-  const savingsRate = (mockData.savings / mockData.income) * 100;
-  $("savings-progress").style.width = `${savingsRate}%`;
+function setTextSafe(id, value) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = value;
 }
 
+function setStyleSafe(id, prop, value) {
+  const el = document.getElementById(id);
+  if (el) el.style[prop] = value;
+}
+
+function updateSummaryCards() {
+  setTextSafe("income-value", fmtCurrency(mockData?.income ?? 0));
+  setTextSafe("spending-value", fmtCurrency(mockData?.spending ?? 0));
+  setTextSafe("savings-value", fmtCurrency(mockData?.savings ?? 0));
+
+  const savingsRate =
+    mockData?.income > 0
+      ? (mockData.savings / mockData.income) * 100
+      : 0;
+
+  setStyleSafe("savings-progress", "width", `${savingsRate}%`);
+}
+
+
 function renderSpendingChart() {
-  const canvas = $("spending-chart");
+  const canvas = document.getElementById("spending-chart");
+  if (!canvas || !canvas.parentElement) return;
   const container = canvas.parentElement;
   const width = container.clientWidth;
   const height = 200;
@@ -982,6 +1069,171 @@ async function handleAnalyzeBudget() {
   }
 }
 
+async function handleAddPortfolioItem() {
+  const symbol = document.getElementById("pf-symbol")?.value;
+  const quantity = document.getElementById("pf-qty")?.value;
+  const price = document.getElementById("pf-avg")?.value;
+
+  if (!symbol || !quantity || !price) {
+    setError("Please fill all portfolio fields.");
+    return;
+  }
+
+  const res = await fetch("/portfolio/holdings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      symbol: symbol.toUpperCase().trim(),
+      quantity: Number(quantity),
+      avg_cost: Number(price),
+      currency: "EUR"
+    })
+  });
+
+
+  if (!res.ok) {
+    const err = await res.text();
+    throw new Error(err);
+  }
+
+  const data = await res.json();
+  console.log("Portfolio item added:", data);
+
+  await loadPortfolio();
+
+  document.getElementById("pf-symbol").value = "";
+  document.getElementById("pf-qty").value = "";
+  document.getElementById("pf-avg").value = "";
+
+}
+
+let portfolioPieChart = null;
+
+async function loadPortfolio() {
+  try {
+    const res = await fetch("/portfolio/summary");
+    if (!res.ok) {
+      console.error("loadPortfolio failed:", res.status);
+      return;
+    }
+
+    const payload = await res.json();
+    const items = payload.items;
+    const totals = payload.totals ?? {};
+
+    const list = document.getElementById("portfolio-holdings");
+    const totalEl = document.getElementById("portfolio-total");
+    const costEl = document.getElementById("portfolio-cost");
+    const mvEl = document.getElementById("portfolio-mv");
+    const plEl = document.getElementById("portfolio-pl");
+
+
+    if (!list || !totalEl || !costEl || !mvEl || !plEl) {
+      console.error("Missing portfolio DOM elements");
+      return;
+    }
+
+
+    list.innerHTML = "";
+
+    items.forEach((item) => {
+      const tr = document.createElement("tr");
+
+      const pl = Number(item.profit_loss ?? 0);
+      const plPct = Number(item.profit_loss_pct ?? 0);
+
+      tr.innerHTML = `
+        <td><strong>${item.symbol}</strong></td>
+        <td>${Number(item.quantity ?? 0).toFixed(4)}</td>
+        <td>€${Number(item.avg_cost ?? 0).toFixed(2)}</td>
+        <td>€${Number(item.last_price ?? 0).toFixed(2)}</td>
+        <td>€${Number(item.cost_basis ?? 0).toFixed(2)}</td>
+        <td>€${Number(item.market_value ?? 0).toFixed(2)}</td>
+        <td>
+          €${pl.toFixed(2)}
+          <span class="${pl >= 0 ? "pl-pos" : "pl-neg"}">(${plPct.toFixed(2)}%)</span>
+        </td>
+      `;
+
+      list.appendChild(tr);
+    });
+
+    // Build allocation by SYMBOL (or by ticker)
+    const allocation = new Map();
+    items.forEach((item) => {
+      const sym = (item.symbol || "").toUpperCase();
+      const mv = Number(item.market_value ?? 0);
+      allocation.set(sym, (allocation.get(sym) ?? 0) + mv);
+    });
+
+    // Convert to arrays and optionally sort desc
+    const entries = Array.from(allocation.entries()).sort((a, b) => b[1] - a[1]);
+    const labels = entries.map(([sym]) => sym);
+    const values = entries.map(([, mv]) => mv);
+
+    const canvas = document.getElementById("portfolio-chart");
+    if (!canvas) return;
+
+    if (portfolioPieChart) {
+      // Update existing chart
+      portfolioPieChart.data.labels = labels;
+      portfolioPieChart.data.datasets[0].data = values;
+      portfolioPieChart.update();
+    } else {
+      // Create chart first time
+      portfolioPieChart = new Chart(canvas, {
+        type: "pie",
+        data: {
+          labels,
+          datasets: [
+            {
+              data: values,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false, // important because you set a fixed height in CSS
+          plugins: {
+            legend: { position: "bottom" },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => {
+                  const v = ctx.parsed;
+                  const total = values.reduce((a, b) => a + b, 0) || 1;
+                  const pct = (v / total) * 100;
+                  return `${ctx.label}: €${v.toFixed(2)} (${pct.toFixed(1)}%)`;
+                },
+              },
+            },
+          },
+        },
+      });
+    }
+
+
+    document.getElementById("portfolio-total").textContent =
+      `€${Number(totals.market_value ?? 0).toFixed(2)}`;
+
+    document.getElementById("portfolio-cost").textContent =
+      `€${Number(totals.cost_basis ?? 0).toFixed(2)}`;
+
+    document.getElementById("portfolio-mv").textContent =
+      `€${Number(totals.market_value ?? 0).toFixed(2)}`;
+
+    document.getElementById("portfolio-pl").textContent =
+      `€${Number(totals.profit_loss ?? 0).toFixed(2)}`;
+
+
+
+
+  } catch (e) {
+    console.error("loadPortfolio error:", e);
+  }
+}
+
+
+
 async function handleGetRecommendation() {
   clearBudgetFieldErrors();
   setBudgetError(null);
@@ -1090,6 +1342,18 @@ $("btn-explain").addEventListener("click", async () => {
     setLoading(false);
   }
 });
+$("portfolio-form")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    setLoading(true);
+    await handleAddPortfolioItem();
+  } catch (err) {
+    setError(err.message || String(err));
+  } finally {
+    setLoading(false);
+  }
+});
+
 
 $("budget-form").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -1127,5 +1391,15 @@ document.addEventListener("DOMContentLoaded", () => {
   const copyBtn = $("btn-copy-recommendation");
   if (copyBtn) copyBtn.addEventListener('click', copyRecommendation);
   refreshBudgets();
+
+  const tickersInput = $("tickers");
+  if (tickersInput) {
+    updateTickersHelp();
+    tickersInput.addEventListener("input", updateTickersHelp);
+    tickersInput.addEventListener("focus", updateTickersHelp);
+  }
+
+  loadPortfolio();
+
 });
 
