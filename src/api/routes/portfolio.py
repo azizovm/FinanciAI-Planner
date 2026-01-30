@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from src.db.session import get_db
-from src.db.models import PortfolioHolding
+from src.db.models import PortfolioHolding, User
 from src.api.schemas.investment_schema import PortfolioHoldingCreate, PortfolioHoldingOut
 from src.services.investment_providers import YahooFinanceProvider
 from src.api.schemas.investment_schema import (
@@ -10,16 +10,15 @@ from src.api.schemas.investment_schema import (
     PortfolioSummaryItem,
     PortfolioTotals,
 )
+from src.middleware.auth_middleware import get_current_user
 
 router = APIRouter(tags=["Portfolio"])
 provider = YahooFinanceProvider()
 
-def _user_id() -> int:
-    return 1
 
 @router.get("/summary", response_model=PortfolioSummaryOut)
-def get_portfolio_summary(db: Session = Depends(get_db)):
-    uid = _user_id()  # keep existing helper
+def get_portfolio_summary(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    uid = current_user.id
 
     holdings = (
         db.query(PortfolioHolding)
@@ -91,14 +90,14 @@ def get_portfolio_summary(db: Session = Depends(get_db)):
 
 
 @router.get("/holdings", response_model=list[PortfolioHoldingOut])
-def list_holdings(db: Session = Depends(get_db)):
-    uid = _user_id()
+def list_holdings(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    uid = current_user.id
     rows = db.query(PortfolioHolding).filter(PortfolioHolding.user_id == uid).all()
     return rows
 
 @router.post("/holdings", response_model=PortfolioHoldingOut)
-def add_holding(payload: PortfolioHoldingCreate, db: Session = Depends(get_db)):
-    uid = _user_id()
+def add_holding(payload: PortfolioHoldingCreate, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    uid = current_user.id
 
     row = PortfolioHolding(
         user_id=uid,
@@ -113,8 +112,8 @@ def add_holding(payload: PortfolioHoldingCreate, db: Session = Depends(get_db)):
     return row
 
 @router.delete("/holdings/{holding_id}")
-def delete_holding(holding_id: int, db: Session = Depends(get_db)):
-    uid = _user_id()
+def delete_holding(holding_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    uid = current_user.id
     row = (
         db.query(PortfolioHolding)
         .filter(PortfolioHolding.id == holding_id, PortfolioHolding.user_id == uid)

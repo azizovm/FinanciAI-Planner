@@ -2,6 +2,9 @@ from fastapi import APIRouter, HTTPException, Depends
 from src.api.schemas.investments import InvestmentCompareRequest
 from src.services.investment_service import InvestmentService
 from src.services.investment_analysis import InvestmentAnalyzer
+from src.middleware.auth_middleware import get_current_user
+from src.db.models import User
+from src.db.session import get_db
 
 import json
 from openai import OpenAI
@@ -44,8 +47,10 @@ def get_llm_service():
     return LLMInterface(client)
 
 @router.post("/investments/compare")
-def compare_investments(req: InvestmentCompareRequest):
+def compare_investments(req: InvestmentCompareRequest, current_user: User = Depends(get_current_user)):
     """Compare investment options - returns structured data only (no LLM)."""
+    uid = current_user.id
+
     try:
         options = service.get_investments(
             req.tickers, req.years, req.include_savings
@@ -63,7 +68,7 @@ def compare_investments(req: InvestmentCompareRequest):
 
 
 @router.post("/investments/explain")
-def explain_investments(req: InvestmentCompareRequest, ai_service: LLMInterface = Depends(get_llm_service)):
+def explain_investments(req: InvestmentCompareRequest, ai_service: LLMInterface = Depends(get_llm_service), current_user: User = Depends(get_current_user)):
     """
     Explain investment comparison using LLM with guardrails.
     
@@ -76,6 +81,7 @@ def explain_investments(req: InvestmentCompareRequest, ai_service: LLMInterface 
     """
     try:
         # Get backend data (with fallback handling)
+        uid = current_user.id
         try:
             options = service.get_investments(
                 req.tickers, req.years, req.include_savings
@@ -101,7 +107,8 @@ def explain_investments(req: InvestmentCompareRequest, ai_service: LLMInterface 
 
         profile_context = {
             "risk_tolerance": req.risk_preference,
-            "math_comparison": comparison_data
+            "math_comparison": comparison_data,
+            "user_id": uid
         }
 
         result = ai_service.get_structured_response(user_input, profile_context)
@@ -126,7 +133,7 @@ def explain_investments(req: InvestmentCompareRequest, ai_service: LLMInterface 
 
 
 @router.post("/investments/explain-risk-return")
-def explain_risk_return(req: InvestmentCompareRequest, ai_service: LLMInterface = Depends(get_llm_service)):
+def explain_risk_return(req: InvestmentCompareRequest, ai_service: LLMInterface = Depends(get_llm_service), current_user: User = Depends(get_current_user)):
     """
     Explain risk vs return trade-offs for investment options.
     
@@ -135,6 +142,7 @@ def explain_risk_return(req: InvestmentCompareRequest, ai_service: LLMInterface 
     """
     try:
         # Get backend data (with fallback handling)
+        uid = current_user.id
         try:
             options = service.get_investments(
                 req.tickers, req.years, req.include_savings

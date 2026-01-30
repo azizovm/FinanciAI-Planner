@@ -1079,9 +1079,15 @@ async function handleAddPortfolioItem() {
     return;
   }
 
+  const token = localStorage.getItem('access_token');
+  const headers = { "Content-Type": "application/json" };
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+
   const res = await fetch("/portfolio/holdings", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: headers,
     body: JSON.stringify({
       symbol: symbol.toUpperCase().trim(),
       quantity: Number(quantity),
@@ -1111,7 +1117,16 @@ let portfolioPieChart = null;
 
 async function loadPortfolio() {
   try {
-    const res = await fetch("/portfolio/summary");
+    const token = localStorage.getItem('access_token');
+    const headers = {};
+    if (token) {
+      headers["Authorization"] = `Bearer ${token}`;
+    }
+
+    const res = await fetch("/portfolio/summary", {
+    headers: headers
+    });
+
     if (!res.ok) {
       console.error("loadPortfolio failed:", res.status);
       return;
@@ -1174,6 +1189,17 @@ async function loadPortfolio() {
     const canvas = document.getElementById("portfolio-chart");
     if (!canvas) return;
 
+    const backgroundColors = [
+    "#10B981", // Green
+    "#3B82F6", // Blue
+    "#F59E0B", // Orange
+    "#EF4444", // Red
+    "#8B5CF6", // Purple
+    "#EC4899", // Pink
+    "#6366F1", // Indigo
+    "#14B8A6", // Teal
+    ];
+
     if (portfolioPieChart) {
       // Update existing chart
       portfolioPieChart.data.labels = labels;
@@ -1188,6 +1214,7 @@ async function loadPortfolio() {
           datasets: [
             {
               data: values,
+              backgroundColor: backgroundColors,
             },
           ],
         },
@@ -1292,13 +1319,23 @@ async function handleChatSend() {
   try {
     // Show a temporary "Thinking..." bubble (optional, but looks nice)
     // addChatMessage("Thinking...", false);
+    const token = localStorage.getItem('access_token');
+    console.log("🔍 DEBUG: Found Token:", token);
+    const headers = { "Content-Type": "application/json" };
+    if (token) {
+      headers["Authorization"] = `Bearer ${token}`;
+      console.log("🔍 DEBUG: Authorization Header:", headers["Authorization"]);
+    } else {
+    console.error("❌ CRITICAL: No token found in localStorage! You are not logged in.");
+    addChatMessage("Error: You are not logged in.", false);
+    return; // Stop here if no token
+  }
 
     const response = await fetch("/api/chat", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: headers,
       body: JSON.stringify({
           message: message,
-          user_id: 1 // Sending a dummy ID for now
       })
     });
 

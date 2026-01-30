@@ -26,6 +26,7 @@ from src.api.routes.budget import router as budget_ai_router
 from src.api.routes.investments import router as investments_router
 from src.api.routes.portfolio import router as portfolio_router
 from src.services.llm_interface import LLMInterface
+from src.api.routes import chat
 
 
 from src.db.session import engine, Base
@@ -42,6 +43,8 @@ client = OpenAI(api_key=api_key)
 llm_service = LLMInterface(client)
 
 app = FastAPI(title="FinAI planner", version="0.1")
+
+app.include_router(chat.router, prefix="/api")
 
 if os.getenv("DEBUG_ERRORS", "0") == "1":
     @app.exception_handler(Exception)
