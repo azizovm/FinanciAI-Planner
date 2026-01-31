@@ -5,7 +5,7 @@ from src.services.llm_interface import LLMInterface
 from openai import OpenAI
 import os
 import json
-import re
+from src.middleware.auth_middleware import get_current_user
 
 router = APIRouter(tags=["Budget"])
 
@@ -65,7 +65,7 @@ def get_llm_service():
     return LLMInterface(client)
 
 @router.post("/budget/analyze")
-def analyze_budget(req: BudgetAnalysisRequest):
+def analyze_budget(req: BudgetAnalysisRequest, current_user = Depends(get_current_user)):
     """Analyze user's budget and return key metrics (no LLM - pure calculation)."""
     try:
         # Convert request to BudgetData
@@ -89,7 +89,7 @@ def analyze_budget(req: BudgetAnalysisRequest):
 
 
 @router.post("/budget/recommend")
-def recommend_budget(req: BudgetAnalysisRequest, service: LLMInterface = Depends(get_llm_service)):
+def recommend_budget(req: BudgetAnalysisRequest, service: LLMInterface = Depends(get_llm_service), current_user = Depends(get_current_user)):
     """
     Get AI-powered educational budget guidance with guardrails.
     

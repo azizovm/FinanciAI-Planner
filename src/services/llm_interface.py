@@ -31,16 +31,15 @@ class LLMInterface:
 
     def generate_system_prompt(self) -> str:
         output_schema = {
-            "user_id": 1,
-            "title": "Emergency Fund",
-            "description": "Build 6 months emergency fund",
-            "category": "emergency_fund",
-            "target_amount": 20000.0,
-            "current_amount": 5000.0,
-            "target_date": "2026-01-07T10:34:00",
-            "priority": "high",
-            "monthly_contribution": 500.0,
-            "advice_notes": "Monthly contribution may vary according to the expenses."
+            "title": "Short descriptive title (e.g., 'Emergency Fund', 'Debt Payoff')",
+            "description": "Brief explanation of the goal",
+            "category": "One of: ['emergency_fund', 'debt_repayment', 'investing', 'savings']",
+            "target_amount": 0.0,  # Initialize as float, AI knows to replace it
+            "current_amount": 0.0,  # Initialize as float
+            "target_date": "ISO8601 Date String (YYYY-MM-DD)",
+            "priority": "One of: ['high', 'medium', 'low']",
+            "monthly_contribution": 0.0,
+            "advice_notes": "Specific advice based on the user's provided income and expenses."
         }
 
         schema_str = json.dumps(output_schema, indent=2)
@@ -213,7 +212,6 @@ class MockOpenAIClient:
         print(f"[MOCK LLM] I found this token: {user_token}")
 
         fake_response_json = json.dumps({
-            "user_id": 1,
             "title": f"Financial Plan for {user_token}",
             "description": "Stop buying so much coffee.",
             "category": "mock_test",
