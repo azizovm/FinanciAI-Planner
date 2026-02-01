@@ -13,34 +13,13 @@ from sqlalchemy import func
 from dateutil.relativedelta import relativedelta
 import json
 import calendar
-import os
-import google.generativeai as genai
-from dotenv import load_dotenv
-
-load_dotenv()
-
-def get_llm_service():
-    """Initialize Gemini AI service"""
-    api_key = os.getenv("GEMINI_API_KEY")
-    if api_key:
-        try:
-            genai.configure(api_key=api_key)
-            # Use gemini-flash-latest
-            model = genai.GenerativeModel('gemini-flash-latest')
-            print("🟢 Financial Summary: Connected to Google Gemini")
-            return model
-        except Exception as e:
-            print(f"❌ Gemini Error: {e}")
-            return None
-    else:
-        print("⚠️ GEMINI_API_KEY not found in .env")
-        return None
+from src.services.llm_interface import LLMInterface
 
 class FinancialSummaryService:
     """Service for generating AI-powered financial summaries"""
     
     def __init__(self):
-        self.llm_model = get_llm_service()
+        self.llm_interface = LLMInterface()
         self.prompt_template = self._load_prompt_template()
     
     def _load_prompt_template(self) -> str:
@@ -367,26 +346,38 @@ class FinancialSummaryService:
         return self._summary_to_dict(summary_record)
     
     def _generate_ai_insights(self, financial_data: Dict[str, Any]) -> Dict[str, Any]:
-        """Generate AI insights using Gemini"""
-        if not self.llm_model:
+        """Generate AI insights using LLM Interface"""
+        if not self.llm_interface:
             return {"error": "LLM not available"}
         
         try:
             # Format the prompt with financial data
             prompt = self.prompt_template.format(**financial_data)
             
-            # Call Gemini
-            response = self.llm_model.generate_content(
-                prompt,
-                generation_config={"response_mime_type": "application/json"}
-            )
+            # Add JSON formatting instruction
+            json_instruction = """\n\nIMPORTANT: Return your response as valid JSON only, without any markdown formatting.
+The JSON must include these fields:
+- key_insights: array of strings
+- improvements: array of strings  
+- achievements: array of strings
+- recommendations: array of strings
+- income_trend: string ("increasing", "stable", or "decreasing")
+- income_trend_explanation: string
+- expense_trend: string ("increasing", "stable", or "decreasing")
+- expense_trend_explanation: string
+- savings_trend: string ("increasing", "stable", or "decreasing")
+- savings_trend_explanation: string"""
+            
+            full_prompt = prompt + json_instruction
+            
+            # Call LLM Interface
+            response_text = self.llm_interface.get_response(full_prompt)
             
             # Debug: Print the raw response
-            print(f"🔍 Raw LLM response type: {type(response)}")
-            print(f"🔍 Raw LLM response text (first 300 chars): {response.text[:300]}")
+            print(f"🔍 Raw LLM response text (first 300 chars): {response_text[:300]}")
             
-            # Get response text and clean it
-            response_text = response.text.strip()
+            # Clean response text
+            response_text = response_text.strip()
             
             # Remove markdown code blocks if present
             if response_text.startswith("```json"):
