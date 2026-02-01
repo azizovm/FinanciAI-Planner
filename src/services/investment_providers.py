@@ -42,8 +42,8 @@ class YahooFinanceProvider:
 
                 log_returns = np.log(prices).diff().dropna()
 
-                annual_return = float((prices.iloc[-1] / prices.iloc[0]) ** (1 / years) - 1)
-                volatility = float(log_returns.std() * np.sqrt(252))
+                annual_return = ((prices.iloc[-1] / prices.iloc[0]) ** (1 / years) - 1).item()
+                volatility = (log_returns.std() * np.sqrt(252)).item()
 
                 results.append({
                     "id": f"yahoo:{ticker}",

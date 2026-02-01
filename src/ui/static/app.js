@@ -499,14 +499,14 @@ async function handleCompare() {
 
 async function handleExplain() {
   setError(null);
-  const payload = window.__lastPayload || buildRequest();
+  const payload = buildRequest();
   if (!payload.tickers.length) {
     setError("Please enter at least one ticker before asking for an explanation.");
     return;
   }
 
   const data = await postJson("/api/investments/explain", payload);
-  $("explanation-text").textContent = data.explanation || "";
+  $("explanation-text").innerHTML = marked.parse(data.explanation || "");
   $("disclaimer").textContent = data.disclaimer || "";
   $("explanation").hidden = false;
   
@@ -1301,7 +1301,13 @@ function addChatMessage(text, isUser = false) {
   const messagesContainer = $("chat-messages");
   const messageDiv = document.createElement("div");
   messageDiv.className = `chat-message ${isUser ? "user" : "bot"}`;
-  messageDiv.innerHTML = `<p>${text}</p>`;
+  if (isUser) {
+      // User messages are usually just plain text
+      messageDiv.innerHTML = `<p>${text}</p>`;
+  } else {
+      // Bot messages need formatting (Bold, Lists, etc.)
+      messageDiv.innerHTML = marked.parse(text);
+  }
   messagesContainer.appendChild(messageDiv);
   messagesContainer.scrollTop = messagesContainer.scrollHeight;
 }
@@ -1598,7 +1604,7 @@ function updateInsightList(elementId, items) {
 
   items.forEach(item => {
     const li = document.createElement('li');
-    li.textContent = item;
+    li.innerHTML = marked.parse(item);
     el.appendChild(li);
   });
 }
